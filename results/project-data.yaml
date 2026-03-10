@@ -1,0 +1,20 @@
+Application: Other
+Date Report: 2026/02/13 10:20:18
+Demultiplexing setting: 1 mismatch
+Email Address: Brandon.w.chan@uconn.edu
+Instructions for Completion: ''
+Library prep kit type: Illumina Stranded Total RNA library preparation
+Multi QC report: 'YES'
+Name of Lab Contact: Brandon Chan
+Name of PI: Colin Kremer
+Number of Fastq Files: '192'
+Path to Data: /seqdata/CGI/Fastq_Files/CKremer_24xTotalRNA_15Feb2026/
+Platfor: NovaSeq X plus
+Project: GT26-ExternalE-70
+Read Concatenation: 'YES'
+Read Target: 35M total PE
+SBOM signature: basic.prod.v22.1224-817706de-fd41-c6f14d7c
+Sample Size: '190'
+Sequence Protocol: 2x151
+Sequencing Configuration: PE 150bp
+Species: diatom Phaeodactylum tricornutum mixed with a Marinobacter sp. Bacteria.

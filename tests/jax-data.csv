@@ -1,0 +1,24 @@
+The Jackson Laboratory,,,
+Genome Technologies: Scientific Research Services,,,
+Director: Mark Adams,,,
+"Contact: Chew Yee Ngan <Chewyee.Ngan@jax.org> for Farmington, CT, USA",,,
+"Contact: Qingchang Meng <Qingchang.Meng@jax.org> for Bar Harbor, ME, USA",,,
+-----------------------------------------------------------------------------------,,,
+-----------------------------------------------------------------------------------,,,
+-----------------------------------------------------------------------------------,,,
+Project: GT26-ExternalE-70,,,
+Application: Other,,,
+Sequence Protocol: 2x151,,,
+Sample Size: 190,,,
+Number of Fastq Files: 192,,,
+Demultiplexing setting: 1 mismatch,,,
+SBOM signature: basic.prod.v22.1224-817706de-fd41-c6f14d7c,,,
+Date Report: 2026/02/13 10:20:18,,,
+-----------------------------------------------------------------------------------,,,
+GT_QC_Sample_ID,Sample_Name,Species,Reads_Total
+S527_GT26-01765,Sample1_GT26-01765_TCTATCCTAA-CCAGTCGACG_S527_L006_R1_001.fastq.gz,Other,"27,496,585"
+S527_GT26-01765,Sample1_GT26-01765_TCTATCCTAA-CCAGTCGACG_S527_L006_R2_001.fastq.gz,Other,"27,496,585"
+S527_GT26-01765,Sample1_GT26-01765_TCTATCCTAA-CCAGTCGACG_S527_L007_R1_001.fastq.gz,Other,"27,453,892"
+S527_GT26-01765,Sample1_GT26-01765_TCTATCCTAA-CCAGTCGACG_S527_L007_R2_001.fastq.gz,Other,"27,453,892"
+S474_GT26-01766,Sample2_GT26-01766_CTCGCTTCGG-TTGACTAGTA_S474_L006_R1_001.fastq.gz,Other,"27,920,245"
+S474_GT26-01766,Sample2_GT26-01766_CTCGCTTCGG-TTGACTAGTA_S474_L007_R1_001.fastq.gz,Other,"27,957,858"
