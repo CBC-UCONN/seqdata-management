@@ -4,8 +4,28 @@ import re
 import yaml
 import argparse
 
+
+# TODO: Rename column headers in samplesheet to be more interepretable. sample_name -> file_name
+
+# Define some global, compiled regex patterns for parsing
+FASTQ_PATTERN = re.compile(r"""
+(?P<sample_id>.+)
+_GT26-\d+
+_[ATGC]+-[ATGC]+
+_S\d+
+_L(?P<lane>\d+)
+_R(?P<read>\d+)
+_(?P<chunk>\d+)
+\.fastq\.gz
+""", re.VERBOSE) 
+
+SEPARATOR_PATTERN = re.compile(r'-+,+')
+
 def is_sep(line: str) -> bool:
-    return re.fullmatch(r'-+,+', line) is not None
+    """
+    Identify if line consists only of "----" with possible trailing commas.
+    """
+    return SEPARATOR_PATTERN.fullmatch(line) is not None
 
 def parse_samplesheet(path: str, kind: str) -> tuple[dict, list[dict]]:
     """
@@ -57,17 +77,6 @@ def parse_samplesheet(path: str, kind: str) -> tuple[dict, list[dict]]:
     
     return proj_data, sample_data
 
-
-def match_sample_names(cgi_sample_name: str, jax_sample_name: str) -> bool:
-    """
-    Determine if the CGI sample name matches the JAX sample name.
-    This is a very naive implementation that just checks if the JAX sample name starts with the CGI sample name.
-    """
-    # TODO: Write extensive tests for this if it becomes permanent
-    exp = rf"{cgi_sample_name}_GT26-\d{{5}}_[ATGC]+-[ATGC]+_S\d{{3}}_L\d{{3}}_R\d_\d{{3}}\.fastq\.gz"
-    return bool(re.fullmatch(exp, jax_sample_name))
-
-
 def merge_samplesheets(cgi_samples: list[dict], jax_samples: list[dict]) -> list[dict]:
     """
     Merge sample data from JAX and CGI samplesheets.
@@ -85,41 +94,42 @@ def merge_samplesheets(cgi_samples: list[dict], jax_samples: list[dict]) -> list
     jax_match_counts = [0] * len(jax_samples)
     cgi_match_counts = [0] * len(cgi_samples)
 
-    for i, cgi_row in enumerate(cgi_samples):
-        cgi_sample_name = cgi_row["Sample Name"]
 
-        for j, jax_row in enumerate(jax_samples):
-            jax_sample_name = jax_row["Sample_Name"]
+    for j, jax_row in enumerate(jax_samples):
+        jax_sample_name = jax_row["Sample_Name"]
 
-            if match_sample_names(cgi_sample_name, jax_sample_name):
+        # Parse JAX sample name into parts with regex.
+        match = FASTQ_PATTERN.match(jax_sample_name)
+        if not match:
+            raise ValueError(f"Invalid JAX sample name: {jax_sample_name}")
+        name_parts = match.groupdict()
+
+        for i, cgi_row in enumerate(cgi_samples):
+            cgi_sample_name = cgi_row["Sample Name"]
+            if cgi_sample_name == name_parts["sample_id"]:
 
                 jax_match_counts[j] += 1
                 cgi_match_counts[i] += 1
 
                 if jax_match_counts[j] > 1:
-                    raise ValueError(
-                        f"JAX samplesheet entry matched more than once to CGI samplesheet entry: {jax_sample_name}"
-                    )
+                    raise ValueError(f"JAX samplesheet entry matched more than once to CGI samplesheet entry: {jax_sample_name}")
 
-                merged_samples.append({**cgi_row, **jax_row})
+                merged_samples.append({**cgi_row, **jax_row, **name_parts})
 
     # check CGI rows with no matches
     for i, count in enumerate(cgi_match_counts):
         if count == 0:
-            raise ValueError(
-                f"CGI samplesheet entry had no matching JAX samplesheet entries: {cgi_samples[i]['Sample Name']}"
-            )
+            raise ValueError(f"CGI samplesheet entry had no matching JAX samplesheet entries: {cgi_samples[i]['Sample Name']}")
 
     # check JAX rows with no matches
     for j, count in enumerate(jax_match_counts):
         if count == 0:
-            raise ValueError(
-                f"JAX sample had no matching CGI row: {jax_samples[j]['Sample_Name']}"
-            )
+            raise ValueError(f"JAX sample had no matching CGI row: {jax_samples[j]['Sample_Name']}")
 
     return merged_samples
 
 def sample_data_to_csv(rows: list[dict], filepath: str):
+    """Write sample data to CSV file."""
     if not rows:
         raise ValueError("No rows to write")
     fieldnames = rows[0].keys()
@@ -127,7 +137,6 @@ def sample_data_to_csv(rows: list[dict], filepath: str):
         writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Merge CGI and JAX sample sheets.")

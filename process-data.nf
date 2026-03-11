@@ -20,35 +20,34 @@ process parse_metadata {
     """
 }
 
-process concatenate {
-    // TODO: handle situations where reads are not paired, single end or techinical reads. 
+// process concatenate {
+//     // TODO: handle situations where reads are not paired, single end or techinical reads. 
 
-    input: 
-    val sample
-    val read1 // List of read1 files in correct order
-    val read2 // List of read2 files in correct order
+//     input: 
+//     val sample
+//     val read1 // List of read1 files in correct order
+//     val read2 // List of read2 files in correct order
 
-    output:
-    // TODO: What to do with non-paired
-    path "${sample}_R1.fastq.gz", emit: read1
-    path "${sample}_R2.fastq.gz", emit: read2
+//     output:
+//     // // TODO: What to do with non-paired
+//     // path "${sample}_R1.fastq.gz", emit: read1
+//     // path "${sample}_R2.fastq.gz", emit: read2
 
-    script:
-    // TODO: Add conditional logic to handle single end or technical reads.
-    """
-    cat ${read1} > ${sample}_R1.fastq.gz
-    cat ${read2} > ${sample}_R2.fastq.gz
-    """
-}
+//     // script:
+//     // // TODO: Add conditional logic to handle single end or technical reads.
+//     // """
+//     // cat ${read1} > ${sample}_R1.fastq.gz
+//     // cat ${read2} > ${sample}_R2.fastq.gz
+//     // """
+// }
 
 workflow {
     metadata = parse_metadata(file(params.cgi_samplesheet), file(params.jax_samplesheet))
 
-    // Example of grouping by sample ID in order to concatenate
-    // Should do QC first? 
-    // TODO: Need more robust logic here I think
-    reads = metadata.sample_data.splitCsv(header: true).map {
-      row -> [ row.GT_QC_Sample_ID, row.Sample_Name ]
-    }.groupTuple().view()
+    reads_pairs = metadata.sample_data.splitCsv(header: true, quote: '"')
+      .map{ row -> [ row.sample_id, row.lane, row.chunk, row.Sample_Name ] }
+      .groupTuple(by: [0, 1, 2]) // Group by sample_id, lane, chunk
+      .view()
+
 
 }
