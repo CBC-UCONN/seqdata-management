@@ -21,61 +21,92 @@ process parse_metadata {
 }
 
 
-process pair_qc {
+process read_qc {
+  tag "${sample}_${lane}_${read}"
+
   input:
-  tuple val(sample_id), val(lane), val(chunk), val(filename)
+  tuple val(sample), val(lane), val(read), val(chunks), path(fastqs)
 
   output:
-  path "${sample_id}_${lane}_${chunk}_qc.txt"
+  path "falco_output/*"
 
   script:
   """
-  # Run QC here, should consider falco
-  touch ${sample_id}_${lane}_${chunk}_qc.txt
+  mkdir -p falco_output
+  falco --outdir falco_output ${fastqs.join(' ')}
   """
 }
 
-process multiqc {
-  publishDir "results", mode: "copy"
 
+process read_multiqc {
   input:
-  path qc_results
+  path qc_files
 
   output:
-  // MultiQC Output here
-  path "pair_multiqc_report.html"
+  path "read_multiqc_report.html"
 
   script:
   """
-  # Run MultiQC here
-  touch pair_multiqc_report.html
+  multiqc .
   """
 }
 
-// process concatenate {
-//   input:
-//   tuple val(sample_id), val(lane), val(chunk), val(filename)
+process concatenate_fastqs {
+  tag "${sample}_${read}"
 
-//   // output:
-//   // Concatenated files here
+  input:
+  tuple val(sample), val(read), val(lanes), val(chunks), path(fastqs)
 
-//   script:
-//   """"
-//   # Run concatenation here, should consider falco
-//   """
-// }
+  output:
+  tuple val(sample), val(read), path("${sample}_${read}.fastq.gz")
+
+  script:
+  """
+  cat ${fastqs.join(' ')} > ${sample}_${read}.fastq.gz
+  """
+}
+
 
 workflow {
   metadata = parse_metadata(file(params.cgi_samplesheet), file(params.jax_samplesheet))
 
-  // Group into groups of read pairs and technical replicates
-  read_pairs = metadata.sample_data.splitCsv(header: true, quote: '"')
-    .map{ row -> [ row.sample_id, row.lane, row.chunk, row.Sample_Name ] } // TODO: in python script, change Sample_Name to filename for better clarity
-    .groupTuple(by: [0, 1, 2]) // Group by sample_id, lane, chunk
-    .view()
+  reads = metadata.sample_data.splitCsv(header: true, quote: '"')
+    // .map{ row -> [ row.sample, row.lane, row.read, row.chunk, file("${params.fastq_dir}/" + row.Sample_Name] }  // TODO: Turn into path like this once we are working with fastq files 
+    .map{ row -> [ row.sample, row.lane, row.read, row.chunk, row.Sample_Name ] } // TODO: in python script, change Sample_Name to fastq for better clarity
 
-  pair_qc_results = pair_qc(read_pairs).collect()
-  multiqc(pair_qc_results)
+  read_chunks = reads
+    .groupTuple(by: [0, 1, 2])  // group by sample, lane, read
+    .map { sample, lane, read, chunks, fastqs ->
+      // sort chunks and fastqs together based on chunk number
+      def (sorted_chunks, sorted_fastqs) = [chunks, fastqs].transpose()
+        .sort { a, b -> a[0] <=> b[0] }
+        .transpose()
+      [sample, lane, read, sorted_chunks, sorted_fastqs]
+    }
+  
+  // TODO: 
+  // Add error check ensuring same number of chunks for every read pair for each lane
+  // Add error check to make sure that the same number of reads are present for every lane for each sample.
+  // Would be easier to do in the python script? What is better for readability and maintainability?
+ 
+  sample_reads = reads
+    .groupTuple(by: [0, 2])  // group by sample and read
+    .map { sample, lanes, read, chunks, fastqs ->
+      // sort lanes, chunks, and fastqs together based on lane number and chunk number
+      def (sorted_lanes, sorted_chunks, sorted_fastqs) = [lanes, chunks, fastqs].transpose()
+        .sort { a, b -> a[0] <=> b[0] ?: a[1] <=> b[1] }
+        .transpose()
+      [sample, read, sorted_lanes, sorted_chunks, sorted_fastqs]
+    }
+
+  ///////////////////////
+  // Run pipeline steps
+  // read_qc(read_chunks).collect() 
+  //   | multiqc()
+  // concatenated = concatenate_fastqs(sample_reads).collect()
+  
+  // TODO: Process concatenated reads
 
 
 }
+

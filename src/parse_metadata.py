@@ -9,12 +9,12 @@ import argparse
 
 # Define some global, compiled regex patterns for parsing
 FASTQ_PATTERN = re.compile(r"""
-(?P<sample_id>.+)
+(?P<sample>.+)
 _GT26-\d+
 _[ATGC]+-[ATGC]+
 _S\d+
 _L(?P<lane>\d+)
-_R(?P<read>\d+)
+_(?P<read>[RI]\d+)
 _(?P<chunk>\d+)
 \.fastq\.gz
 """, re.VERBOSE) 
@@ -106,7 +106,7 @@ def merge_samplesheets(cgi_samples: list[dict], jax_samples: list[dict]) -> list
 
         for i, cgi_row in enumerate(cgi_samples):
             cgi_sample_name = cgi_row["Sample Name"]
-            if cgi_sample_name == name_parts["sample_id"]:
+            if cgi_sample_name == name_parts["sample"]:
 
                 jax_match_counts[j] += 1
                 cgi_match_counts[i] += 1
