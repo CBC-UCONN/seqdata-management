@@ -23,7 +23,7 @@ process parse_metadata {
 }
 
 
-// Can't take stdin, so using fastqc instead of falco for now
+// Can't take stdin, so using fastqc instead of falco for now unless we want to use Kerry's untested fork.
 // process read_qc {
 //   // Using Falco, can't take multiple fastqc files as input
 //   tag "${sample}_${lane}_${read}"
@@ -38,7 +38,7 @@ process parse_metadata {
 //   """
 //   module load falco
 //   mkdir -p ${sample}_${lane}_${read}_falco_output
-//   zcat ${fastqs.join(' ')} | falco --outdir ${sample}_${lane}_${read}_falco_output
+//   zcat ${fastqs.join(' ')} | falco --outdir ${sample}_${lane}_${read}_falco_output stdin:${sample}_${lane}_${read}
 //   """
 // }
 
@@ -95,8 +95,10 @@ process concatenate_fastqs {
 
 
 workflow {
+  // Parse metadate files and merge
   metadata = parse_metadata(file("${params.input_directory}/cgi-data.csv"), file("${params.input_directory}/jax-data.csv"))
 
+  // Get relevant information from metadata for processing reads
   reads = metadata.sample_data.splitCsv(header: true, quote: '"')
     .map{ row -> [ row.sample, row.lane, row.read, row.chunk, file("${params.input_directory}/" + row.fastq) ] }
 
