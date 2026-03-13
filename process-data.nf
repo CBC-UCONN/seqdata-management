@@ -1,5 +1,7 @@
 
 process parse_metadata {
+  executor "local"
+
   publishDir "results", mode: "copy"
 
   input:
@@ -13,27 +15,48 @@ process parse_metadata {
   script:
   """
   python3 ${workflow.projectDir}/src/parse_metadata.py \
-    --cgi-samplesheet ${cgi_samplesheet} \
-    --jax-samplesheet ${jax_samplesheet} \
-    --project-out project-data.yaml \
-    --sample-out sample-data.csv
+    --cgi-data ${cgi_samplesheet} \
+    --jax-data ${jax_samplesheet} \
+    --project-data-out project-data.yaml \
+    --sample-data-out sample-data.csv
   """
 }
 
 
+// Can't take stdin, so using fastqc instead of falco for now
+// process read_qc {
+//   // Using Falco, can't take multiple fastqc files as input
+//   tag "${sample}_${lane}_${read}"
+
+//   input:
+//   tuple val(sample), val(lane), val(read), val(chunks), path(fastqs)
+
+//   output:
+//   path "${sample}_${lane}_${read}_falco_output"
+
+//   script:
+//   """
+//   module load falco
+//   mkdir -p ${sample}_${lane}_${read}_falco_output
+//   zcat ${fastqs.join(' ')} | falco --outdir ${sample}_${lane}_${read}_falco_output
+//   """
+// }
+
 process read_qc {
+  // Using fastqc
   tag "${sample}_${lane}_${read}"
 
   input:
   tuple val(sample), val(lane), val(read), val(chunks), path(fastqs)
 
   output:
-  path "falco_output/*"
+  path "${sample}_${lane}_${read}_fastqc_output"
 
   script:
   """
-  mkdir -p falco_output
-  falco --outdir falco_output ${fastqs.join(' ')}
+  module load fastqc
+  mkdir -p ${sample}_${lane}_${read}_fastqc_output
+  zcat ${fastqs.join(' ')} | fastqc --outdir ${sample}_${lane}_${read}_fastqc_output stdin:${sample}_${lane}_${read}
   """
 }
 
@@ -47,11 +70,15 @@ process read_multiqc {
 
   script:
   """
-  multiqc .
+  module load MultiQC
+
+  multiqc --filename read_multiqc_report.html .
   """
 }
 
 process concatenate_fastqs {
+  publishDir "results", mode: "copy"
+
   tag "${sample}_${read}"
 
   input:
@@ -68,12 +95,12 @@ process concatenate_fastqs {
 
 
 workflow {
-  metadata = parse_metadata(file(params.cgi_samplesheet), file(params.jax_samplesheet))
+  metadata = parse_metadata(file("${params.input_directory}/cgi-data.csv"), file("${params.input_directory}/jax-data.csv"))
 
   reads = metadata.sample_data.splitCsv(header: true, quote: '"')
-    // .map{ row -> [ row.sample, row.lane, row.read, row.chunk, file("${params.fastq_dir}/" + row.Sample_Name] }  // TODO: Turn into path like this once we are working with fastq files 
-    .map{ row -> [ row.sample, row.lane, row.read, row.chunk, row.Sample_Name ] } // TODO: in python script, change Sample_Name to fastq for better clarity
+    .map{ row -> [ row.sample, row.lane, row.read, row.chunk, file("${params.input_directory}/" + row.fastq) ] }
 
+  // Prepare inputs for QC
   read_chunks = reads
     .groupTuple(by: [0, 1, 2])  // group by sample, lane, read
     .map { sample, lane, read, chunks, fastqs ->
@@ -83,12 +110,8 @@ workflow {
         .transpose()
       [sample, lane, read, sorted_chunks, sorted_fastqs]
     }
-  
-  // TODO: 
-  // Add error check ensuring same number of chunks for every read pair for each lane
-  // Add error check to make sure that the same number of reads are present for every lane for each sample.
-  // Would be easier to do in the python script? What is better for readability and maintainability?
- 
+
+  // Prepare inputs for concatenation 
   sample_reads = reads
     .groupTuple(by: [0, 2])  // group by sample and read
     .map { sample, lanes, read, chunks, fastqs ->
@@ -98,13 +121,14 @@ workflow {
         .transpose()
       [sample, read, sorted_lanes, sorted_chunks, sorted_fastqs]
     }
+    .view()
 
   ///////////////////////
   // Run pipeline steps
-  // read_qc(read_chunks).collect() 
-  //   | multiqc()
-  // concatenated = concatenate_fastqs(sample_reads).collect()
-  
+  read_qc(read_chunks).collect() 
+    | read_multiqc
+
+  concatenated = concatenate_fastqs(sample_reads).collect()
   // TODO: Process concatenated reads
 
 

@@ -1,0 +1,30 @@
+The Jackson Laboratory,,,
+Genome Technologies: Scientific Research Services,,,
+Director: Mark Adams,,,
+"Contact: Chew Yee Ngan <Chewyee.Ngan@jax.org> for Farmington, CT, USA",,,
+"Contact: Qingchang Meng <Qingchang.Meng@jax.org> for Bar Harbor, ME, USA",,,
+-----------------------------------------------------------------------------------,,,
+-----------------------------------------------------------------------------------,,,
+-----------------------------------------------------------------------------------,,,
+Project: GT26-ExternalE-70,,,
+Application: Drosophila melanogaster,,,
+Sequence Protocol: 2x151,,,
+Sample Size: 2,,,
+Number of Fastq Files: 12,,,
+Demultiplexing setting: 1 mismatch,,,
+SBOM signature: basic.prod.v22.1224-817706de-fd41-c6f14d7c,,,
+Date Report: 2026/01/01 00:00:00,,,
+-----------------------------------------------------------------------------------,,,
+GT_QC_Sample_ID,Sample_Name,Species,Reads_Total
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L002_R2_002.fastq.gz,Other,"27,453,892"
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L002_R2_001.fastq.gz,Other,"27,453,892"
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L002_R1_002.fastq.gz,Other,"27,453,892"
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L002_R1_001.fastq.gz,Other,"27,453,892"
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L001_R2_002.fastq.gz,Other,"27,496,585"
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L001_R2_001.fastq.gz,Other,"27,496,585"
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L001_R1_002.fastq.gz,Other,"27,496,585"
+S001_GT26-00001,Sample1_GT26-00001_TCTATCCTAA-CCAGTCGACG_S001_L001_R1_001.fastq.gz,Other,"27,496,585"
+S002_GT26-00002,Sample2_GT26-00002_CTCGCTTCGG-TTGACTAGTA_S002_L002_R1_002.fastq.gz,Other,"27,957,858"
+S002_GT26-00002,Sample2_GT26-00002_CTCGCTTCGG-TTGACTAGTA_S002_L002_R1_001.fastq.gz,Other,"27,957,858"
+S002_GT26-00002,Sample2_GT26-00002_CTCGCTTCGG-TTGACTAGTA_S002_L001_R1_002.fastq.gz,Other,"27,920,245"
+S002_GT26-00002,Sample2_GT26-00002_CTCGCTTCGG-TTGACTAGTA_S002_L001_R1_001.fastq.gz,Other,"27,920,245"

@@ -1,16 +1,14 @@
 Instructions for Completion,,
-Name of PI, Colin Kremer,,
-Name of Lab Contact, Brandon Chan,,
-Email Address, Brandon.w.chan@uconn.edu,,
-Path to Data, /seqdata/CGI/Fastq_Files/CKremer_24xTotalRNA_15Feb2026/,,
-Species, diatom Phaeodactylum tricornutum mixed with a Marinobacter sp. Bacteria.,,
+Name of PI, Thomas Hunt Morgan,,
+Name of Lab Contact, Theodysius Dobzhansky,,
+Email Address, theo.dobzhansky@uconn.edu,,
+Species, Drosophila melanogaster,,
 Library prep kit type, Illumina Stranded Total RNA library preparation,,
 Platfor, NovaSeq X plus,,
 Sequencing Configuration, PE 150bp,,
 Read Target, 35M total PE,,
 Read Concatenation, YES,,
-Multi QC report, YES,,
 -----------------------------------------------------------------------------------,,
 Sample Name,Species
-Sample1,Other
-Sample2,Other
+Sample1,Drosophila melanogaster
+Sample2,Drosophila melanogaster

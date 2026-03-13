@@ -1,3 +1,1 @@
-nextflow run process-data.nf \
-  --cgi_samplesheet tests/cgi-data.csv \
-  --jax_samplesheet tests/jax-data.csv
+nextflow run process-data.nf --input_directory tests/test1/

@@ -5,8 +5,6 @@ import yaml
 import argparse
 
 
-# TODO: Rename column headers in samplesheet to be more interepretable. sample_name -> file_name
-
 # Define some global, compiled regex patterns for parsing
 FASTQ_PATTERN = re.compile(r"""
 (?P<sample>.+)
@@ -21,23 +19,24 @@ _(?P<chunk>\d+)
 
 SEPARATOR_PATTERN = re.compile(r'-+,+')
 
+
 def is_sep(line: str) -> bool:
     """
     Identify if line consists only of "----" with possible trailing commas.
     """
     return SEPARATOR_PATTERN.fullmatch(line) is not None
 
-def parse_samplesheet(path: str, kind: str) -> tuple[dict, list[dict]]:
+def parse_data(path: str, kind: str) -> tuple[dict, list[dict]]:
     """
-    Parse a JAX or CGI samplesheet files.
+    Parse a JAX or CGI data files.
     Returns meta data as dictionary.
     Returns sample data as list of dictionaries.
     """
     with open(path) as fh:
         lines = [l.rstrip() for l in fh.readlines()]
 
-    pos = 0 # Starting line for CGI samplesheet files.
-    # Skip over top section if JAX samplesheet file.
+    pos = 0 # Starting line for CGI data files.
+    # Skip over top section if JAX data file.
     if kind == "JAX":
         # Check for presence of first block of separators
         if not is_sep(lines[5]) and is_sep(lines[6]) and is_sep(lines[7]):
@@ -57,12 +56,12 @@ def parse_samplesheet(path: str, kind: str) -> tuple[dict, list[dict]]:
             pos += 1
             break
         elif pos >= len(lines):
-            raise ValueError(f"Invalid samplesheet {path}: reached end of file before finding separator line.")
+            raise ValueError(f"Invalid data file {path}: reached end of file before finding separator line.")
         else:
             line = lines[pos].rstrip(',')
             split = line.split(sep_char, 1)
             if len(split) > 2:
-                raise ValueError(f"Invalid samplesheet {path}: expected exactly one '{sep_char}' character in line {pos+1}, but got {line}")
+                raise ValueError(f"Invalid data file {path}: expected exactly one '{sep_char}' character in line {pos+1}, but got {line}")
             if len (split) == 1:
                 key = split[0]
                 val = ""
@@ -74,12 +73,18 @@ def parse_samplesheet(path: str, kind: str) -> tuple[dict, list[dict]]:
     # Parse CSV
     csv_lines = lines[pos:] 
     sample_data = list(csv.DictReader(csv_lines))
+
+    # Rename some columns to be more interpretable.
+    if kind == "JAX":
+        for row in sample_data:
+            row["fastq"] = row.pop("Sample_Name")
     
     return proj_data, sample_data
 
-def merge_samplesheets(cgi_samples: list[dict], jax_samples: list[dict]) -> list[dict]:
+def merge_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> list[dict]:
+    # TODO: CGI species column is currently overwritten with JAX species column. 
     """
-    Merge sample data from JAX and CGI samplesheets.
+    Merge sample data from JAX and CGI sample data.
 
     Rules:
     - CGI rows may match multiple JAX rows
@@ -96,12 +101,12 @@ def merge_samplesheets(cgi_samples: list[dict], jax_samples: list[dict]) -> list
 
 
     for j, jax_row in enumerate(jax_samples):
-        jax_sample_name = jax_row["Sample_Name"]
+        jax_fastq = jax_row["fastq"]
 
         # Parse JAX sample name into parts with regex.
-        match = FASTQ_PATTERN.match(jax_sample_name)
+        match = FASTQ_PATTERN.match(jax_fastq)
         if not match:
-            raise ValueError(f"Invalid JAX sample name: {jax_sample_name}")
+            raise ValueError(f"Invalid JAX sample name: {jax_fastq}")
         name_parts = match.groupdict()
 
         for i, cgi_row in enumerate(cgi_samples):
@@ -112,24 +117,26 @@ def merge_samplesheets(cgi_samples: list[dict], jax_samples: list[dict]) -> list
                 cgi_match_counts[i] += 1
 
                 if jax_match_counts[j] > 1:
-                    raise ValueError(f"JAX samplesheet entry matched more than once to CGI samplesheet entry: {jax_sample_name}")
+                    raise ValueError(f"JAX sample data entry matched more than once to CGI sample data entry: {jax_fastq}")
 
                 merged_samples.append({**cgi_row, **jax_row, **name_parts})
 
     # check CGI rows with no matches
     for i, count in enumerate(cgi_match_counts):
         if count == 0:
-            raise ValueError(f"CGI samplesheet entry had no matching JAX samplesheet entries: {cgi_samples[i]['Sample Name']}")
+            raise ValueError(f"CGI sample data entry had no matching JAX sample data entries: {cgi_samples[i]['Sample Name']}")
 
     # check JAX rows with no matches
     for j, count in enumerate(jax_match_counts):
         if count == 0:
-            raise ValueError(f"JAX sample had no matching CGI row: {jax_samples[j]['Sample_Name']}")
+            raise ValueError(f"JAX sample data entry had no matching CGI sample data entry: {jax_samples[j]['fastq']}")
 
     return merged_samples
 
 def sample_data_to_csv(rows: list[dict], filepath: str):
-    """Write sample data to CSV file."""
+    """
+    Write sample data to CSV file.
+    """
     if not rows:
         raise ValueError("No rows to write")
     fieldnames = rows[0].keys()
@@ -140,20 +147,20 @@ def sample_data_to_csv(rows: list[dict], filepath: str):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Merge CGI and JAX sample sheets.")
-    parser.add_argument("--cgi-samplesheet", required=True, help="Path to CGI samplesheet")
-    parser.add_argument("--jax-samplesheet", required=True, help="Path to JAX samplesheet")
-    parser.add_argument("--project-out", required=True, help="Output path for merged project metadata (YAML)")
-    parser.add_argument("--sample-out", required=True, help="Output path for merged sample data (CSV)")
+    parser.add_argument("--cgi-data", required=True, help="Path to CGI metadata")
+    parser.add_argument("--jax-data", required=True, help="Path to JAX metadata")
+    parser.add_argument("--project-data-out", required=True, help="Output path for merged project metadata (YAML)")
+    parser.add_argument("--sample-data-out", required=True, help="Output path for merged sample metadata (CSV)")
 
     args = parser.parse_args()
-    jax_proj, jax_sample_data = parse_samplesheet(args.jax_samplesheet, "JAX")
-    cgi_proj, cgi_sample_data = parse_samplesheet(args.cgi_samplesheet, "CGI")
+    jax_proj, jax_sample_data = parse_data(args.jax_data, "JAX")
+    cgi_proj, cgi_sample_data = parse_data(args.cgi_data, "CGI")
 
     # Write merged project data to JSON file.
     proj_data = {**jax_proj, **cgi_proj}
-    with open(args.project_out, "w") as fh:
+    with open(args.project_data_out, "w") as fh:
         yaml.dump(proj_data, fh)
 
     # Write merged sample data to CSV file.
-    sample_data = merge_samplesheets(cgi_sample_data, jax_sample_data)
-    sample_data_to_csv(sample_data, args.sample_out)
+    sample_data = merge_sample_data(cgi_sample_data, jax_sample_data)
+    sample_data_to_csv(sample_data, args.sample_data_out)
