@@ -3,12 +3,13 @@ import csv
 import re
 import yaml
 import argparse
+import warnings
 
 
 # Define some global, compiled regex patterns for parsing
 FASTQ_PATTERN = re.compile(r"""
 (?P<sample>.+)
-_GT26-\d+
+_GT\d{2}-\d+
 _[ATGC]+-[ATGC]+
 _S\d+
 _L(?P<lane>\d+)
@@ -55,7 +56,10 @@ def parse_data(path: str, kind: str) -> tuple[dict, list[dict]]:
         if is_sep(lines[pos]):
             pos += 1
             break
-        elif pos >= len(lines):
+        elif lines[pos].strip().startswith("Sample Name"):
+            if kind == "CGI":
+                break
+        if pos >= len(lines):
             raise ValueError(f"Invalid data file {path}: reached end of file before finding separator line.")
         else:
             line = lines[pos].rstrip(',')
@@ -63,11 +67,11 @@ def parse_data(path: str, kind: str) -> tuple[dict, list[dict]]:
             if len(split) > 2:
                 raise ValueError(f"Invalid data file {path}: expected exactly one '{sep_char}' character in line {pos+1}, but got {line}")
             if len (split) == 1:
-                key = split[0]
+                key = split[0].rstrip(':')
                 val = ""
             else:
                 key, val = split
-            proj_data[key.strip()] = val.strip()    
+            proj_data[key.rstrip(':').strip()] = val.strip()    
             pos += 1
     
     # Parse CSV
@@ -81,24 +85,22 @@ def parse_data(path: str, kind: str) -> tuple[dict, list[dict]]:
     
     return proj_data, sample_data
 
-def merge_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> list[dict]:
-    # TODO: CGI species column is currently overwritten with JAX species column. 
+def validate_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> bool:
     """
-    Merge sample data from JAX and CGI sample data.
+    Validate sample data from JAX and CGI sample data.
 
     Rules:
     - CGI rows may match multiple JAX rows
     - Each JAX row may match only one CGI row
     - Error if an CGI row has no matches
     - Error if a JAX row matches multiple CGI rows
-    - Error if a JAX row has no matches
+    - Warning if a JAX row has no matches
     """
 
     merged_samples = []
 
     jax_match_counts = [0] * len(jax_samples)
     cgi_match_counts = [0] * len(cgi_samples)
-
 
     for j, jax_row in enumerate(jax_samples):
         jax_fastq = jax_row["fastq"]
@@ -119,8 +121,6 @@ def merge_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> list[
                 if jax_match_counts[j] > 1:
                     raise ValueError(f"JAX sample data entry matched more than once to CGI sample data entry: {jax_fastq}")
 
-                merged_samples.append({**cgi_row, **jax_row, **name_parts})
-
     # check CGI rows with no matches
     for i, count in enumerate(cgi_match_counts):
         if count == 0:
@@ -129,9 +129,9 @@ def merge_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> list[
     # check JAX rows with no matches
     for j, count in enumerate(jax_match_counts):
         if count == 0:
-            raise ValueError(f"JAX sample data entry had no matching CGI sample data entry: {jax_samples[j]['fastq']}")
+            warnings.warn(f"JAX sample data entry had no matching CGI sample data entry: {jax_samples[j]['fastq']}")
 
-    return merged_samples
+    return True 
 
 def sample_data_to_csv(rows: list[dict], filepath: str):
     """
@@ -150,7 +150,6 @@ if __name__ == "__main__":
     parser.add_argument("--cgi-data", required=True, help="Path to CGI metadata")
     parser.add_argument("--jax-data", required=True, help="Path to JAX metadata")
     parser.add_argument("--project-data-out", required=True, help="Output path for merged project metadata (YAML)")
-    parser.add_argument("--sample-data-out", required=True, help="Output path for merged sample metadata (CSV)")
 
     args = parser.parse_args()
     jax_proj, jax_sample_data = parse_data(args.jax_data, "JAX")
@@ -162,5 +161,4 @@ if __name__ == "__main__":
         yaml.dump(proj_data, fh)
 
     # Write merged sample data to CSV file.
-    sample_data = merge_sample_data(cgi_sample_data, jax_sample_data)
-    sample_data_to_csv(sample_data, args.sample_data_out)
+    validate_sample_data(cgi_sample_data, jax_sample_data)
