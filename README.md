@@ -2,10 +2,6 @@
 Pipeline for managing ISG sequence data using Starfish
 
 # TODO
-- Questions:
-  - Does JAX ever deliver technical reads files with "I1" or "I2" infixes?
-
-- Handle merging a little better. See note in code. Species currently overwritten.
 
 Create additional checks
 - Are expected headers present in sample sheets.

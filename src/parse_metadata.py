@@ -85,7 +85,7 @@ def parse_data(path: str, kind: str) -> tuple[dict, list[dict]]:
     
     return proj_data, sample_data
 
-def validate_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> bool:
+def merge_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> bool:
     """
     Validate sample data from JAX and CGI sample data.
 
@@ -120,6 +120,7 @@ def validate_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> bo
 
                 if jax_match_counts[j] > 1:
                     raise ValueError(f"JAX sample data entry matched more than once to CGI sample data entry: {jax_fastq}")
+                merged_samples.append({**cgi_row, "fastq": jax_fastq, **name_parts})
 
     # check CGI rows with no matches
     for i, count in enumerate(cgi_match_counts):
@@ -131,7 +132,7 @@ def validate_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> bo
         if count == 0:
             warnings.warn(f"JAX sample data entry had no matching CGI sample data entry: {jax_samples[j]['fastq']}")
 
-    return True 
+    return merged_samples
 
 def sample_data_to_csv(rows: list[dict], filepath: str):
     """
@@ -150,6 +151,7 @@ if __name__ == "__main__":
     parser.add_argument("--cgi-data", required=True, help="Path to CGI metadata")
     parser.add_argument("--jax-data", required=True, help="Path to JAX metadata")
     parser.add_argument("--project-data-out", required=True, help="Output path for merged project metadata (YAML)")
+    parser.add_argument("--sample-data-out", required=True, help="Output path for merged sample metadata (CSV)")
 
     args = parser.parse_args()
     jax_proj, jax_sample_data = parse_data(args.jax_data, "JAX")
@@ -161,4 +163,5 @@ if __name__ == "__main__":
         yaml.dump(proj_data, fh)
 
     # Write merged sample data to CSV file.
-    validate_sample_data(cgi_sample_data, jax_sample_data)
+    sample_data = merge_sample_data(cgi_sample_data, jax_sample_data)
+    sample_data_to_csv(sample_data, args.sample_data_out)
