@@ -4,8 +4,6 @@ Pipeline for managing ISG sequence data using Starfish
 # TODO
 
 Create additional checks
-- Are expected headers present in sample sheets.
-- Any unexpected headers in sample sheets. Necessary? Could just propagate them through and otherwise ignore. 
 - Add error check ensuring same number of chunks for every read pair for each lane
 - Add error check to make sure that the same number of reads are present for every lane for each sample.
 

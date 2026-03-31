@@ -1,7 +1,6 @@
 
 process parse_metadata {
   executor "local"
-
   publishDir "results", mode: "copy"
 
   input:
@@ -76,9 +75,9 @@ process read_multiqc {
   """
 }
 
+
 process concatenate_fastqs {
   publishDir "results", mode: "copy"
-
   tag "${sample}_${read}"
 
   input:
@@ -93,6 +92,66 @@ process concatenate_fastqs {
   """
 }
 
+
+process validate {
+  executor "local"
+  tag "${sample}"
+
+  input:
+  tuple val(sample), path(fastqs, arity: "1..*") // arity needed to prevent Nextflow from flattening the list of fastqs when only one is present
+
+  output:
+  tuple val(sample), path("${sample}_validation_report.txt"), env(EXIT_CODE)
+
+  script:
+  if (fastqs.size() == 1)
+    """
+    java -jar \
+      ${workflow.projectDir}/src/validatefastq-assembly-0.1.1.jar \
+      -i ${fastqs[0]} \
+      > ${sample}_validation_report.txt 2>&1 || EXIT_CODE=\$?
+    EXIT_CODE=\${EXIT_CODE:-0}
+    """
+  else if (fastqs.size() == 2)
+    """
+    java -jar \
+      ${workflow.projectDir}/src/validatefastq-assembly-0.1.1.jar \
+      -i ${fastqs[0]} \
+      -j ${fastqs[1]} \
+      > ${sample}_validation_report.txt 2>&1 || EXIT_CODE=\$?
+    EXIT_CODE=\${EXIT_CODE:-0}
+    """
+  else
+    error "Sample ${sample} has ${fastqs.size()} reads — expected 1 or 2"
+  
+}
+
+
+process validation_summary {
+  publishDir "results", mode: "copy"
+  executor "local"
+
+  input:
+  val items  // sorted list of [sample, report, exit_code] tuples
+
+  output:
+  path "validation_report.txt"
+
+  script:
+  def failures = items.findAll { sample, report, exit_code -> exit_code != '0' }
+  if (failures.isEmpty())
+    """
+    echo 'All fastq files passing validation' > validation_report.txt
+    """
+  else
+    """
+    ${failures.collect { sample, report, exit_code ->
+      "echo '------------------------------------' >> validation_report.txt\n" +
+      "echo '${sample}' >> validation_report.txt\n" +
+      "cat ${report} >> validation_report.txt"
+    }.join('\n')}
+    """
+}
 
 workflow {
   // Parse metadate files and merge
@@ -112,13 +171,21 @@ workflow {
     .groupTuple(by: [0, 2])  // group by sample and read
     .map { sample, lane, read, fastqs -> [sample, read, fastqs.sort()] }
 
-  ///////////////////////
-  // Run pipeline steps
+  // Run read QC
   read_qc(read_chunks).collect() 
     | read_multiqc
 
-  concatenated = concatenate_fastqs(sample_reads).collect()
-  // TODO: Process concatenated reads
+  // Concatenate reads
+  concatenated = concatenate_fastqs(sample_reads)
+    .groupTuple(by: 0)  // group by sample
+    .map { sample, reads, fastqs ->
+      def pairs = [reads, fastqs].transpose().sort { it[0] } // sort by read number
+      [sample, pairs.collect { it[1] }]
+    }
+
+  // Validate concatenated reads and summarize
+  validate(concatenated).toSortedList { it[0] }
+    | validation_summary
 
 }
 
