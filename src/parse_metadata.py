@@ -8,15 +8,23 @@ import warnings
 
 # Define some global, compiled regex patterns for parsing
 FASTQ_PATTERN = re.compile(r"""
-(?P<sample>.+)
-_GT\d{2}-\d+
-_[ATGC]+-[ATGC]+
+(?:
+    (?P<sample>.+)
+    _GT\d{2}-\d+
+    (?:_[ATGC]+-[ATGC]+)?
+  |
+    (?P<sample_undetermined>Undetermined)
+)
 _S\d+
 _L(?P<lane>\d+)
 _(?P<read>[RI]\d+)
 _(?P<chunk>\d+)
 \.fastq\.gz
-""", re.VERBOSE) 
+""", re.VERBOSE)
+
+# Pattern to strip optional index barcode from fastq filenames so they match
+# files on disk, which are delivered without barcode sequences in their names.
+BARCODE_PATTERN = re.compile(r'_[ATGC]+-[ATGC]+(?=_S\d+_)')
 
 SEPARATOR_PATTERN = re.compile(r'-+,+')
 
@@ -75,7 +83,9 @@ def parse_data(path: str, kind: str) -> tuple[dict, list[dict]]:
             pos += 1
     
     # Parse CSV
-    csv_lines = lines[pos:] 
+    csv_lines = lines[pos:]
+    # Get rid of empty lines that are just commas
+    csv_lines = [l for l in csv_lines if l.strip(',').strip()]
     sample_data = list(csv.DictReader(csv_lines))
 
     # Rename some columns to be more interpretable.
@@ -110,6 +120,10 @@ def merge_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> bool:
         if not match:
             raise ValueError(f"Invalid JAX sample name: {jax_fastq}")
         name_parts = match.groupdict()
+        # Normalise: merge the Undetermined branch back into 'sample'.
+        if name_parts.get("sample") is None:
+            name_parts["sample"] = name_parts["sample_undetermined"]
+        del name_parts["sample_undetermined"]
 
         for i, cgi_row in enumerate(cgi_samples):
             cgi_sample_name = cgi_row["Sample Name"]
@@ -120,7 +134,9 @@ def merge_sample_data(cgi_samples: list[dict], jax_samples: list[dict]) -> bool:
 
                 if jax_match_counts[j] > 1:
                     raise ValueError(f"JAX sample data entry matched more than once to CGI sample data entry: {jax_fastq}")
-                merged_samples.append({**cgi_row, "fastq": jax_fastq, **name_parts})
+                # Strip index barcode from filename so it matches files as delivered on disk.
+                fastq_on_disk = BARCODE_PATTERN.sub('', jax_fastq)
+                merged_samples.append({**cgi_row, "fastq": fastq_on_disk, **name_parts})
 
     # check CGI rows with no matches
     for i, count in enumerate(cgi_match_counts):
@@ -162,6 +178,8 @@ if __name__ == "__main__":
     with open(args.project_data_out, "w") as fh:
         yaml.dump(proj_data, fh)
 
-    # Write merged sample data to CSV file.
+
+
+    # # Write merged sample data to CSV file.
     sample_data = merge_sample_data(cgi_sample_data, jax_sample_data)
     sample_data_to_csv(sample_data, args.sample_data_out)

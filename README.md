@@ -3,6 +3,10 @@ Pipeline for managing ISG sequence data using Starfish
 
 # TODO
 
+- Test the new Regex expression
+- Move instead of copy to publishDir
+- Set permissions on publishDir
+
 Create additional checks
 - Add error check ensuring same number of chunks for every read pair for each lane
 - Add error check to make sure that the same number of reads are present for every lane for each sample.

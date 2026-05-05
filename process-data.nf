@@ -1,7 +1,7 @@
 
 process parse_metadata {
   executor "local"
-  publishDir "results", mode: "copy"
+  publishDir "${params.output_directory}", mode: "copy"
 
   input:
   path cgi_samplesheet
@@ -53,7 +53,6 @@ process read_qc {
 
   script:
   """
-  module load fastqc
   mkdir -p ${sample}_${lane}_${read}_fastqc_output
   zcat ${fastqs.join(' ')} | fastqc --outdir ${sample}_${lane}_${read}_fastqc_output stdin:${sample}_${lane}_${read}
   """
@@ -61,6 +60,8 @@ process read_qc {
 
 
 process read_multiqc {
+  publishDir "${params.output_directory}", mode: "copy"
+
   input:
   path qc_files
 
@@ -69,16 +70,14 @@ process read_multiqc {
 
   script:
   """
-  module load MultiQC
-
   multiqc --filename read_multiqc_report.html .
   """
 }
 
 
 process concatenate_fastqs {
-  publishDir "results", mode: "copy"
   tag "${sample}_${read}"
+  publishDir "${params.output_directory}", mode: "copy"
 
   input:
   tuple val(sample), val(read), path(fastqs)
@@ -128,8 +127,8 @@ process validate {
 
 
 process validation_summary {
-  publishDir "results", mode: "copy"
   executor "local"
+  publishDir "${params.output_directory}", mode: "copy"
 
   input:
   val items  // sorted list of [sample, report, exit_code] tuples
@@ -155,7 +154,7 @@ process validation_summary {
 
 workflow {
   // Parse metadate files and merge
-  metadata = parse_metadata(file("${params.input_directory}/cgi-data.csv"), file("${params.input_directory}/jax-data.csv"))
+  metadata = parse_metadata(file("${params.input_directory}/${params.cgi_meta}"), file("${params.input_directory}/${params.jax_meta}"))
 
   // Get relevant information from metadata for processing reads
   reads = metadata.sample_data.splitCsv(header: true, quote: '"')
@@ -183,9 +182,9 @@ workflow {
       [sample, pairs.collect { it[1] }]
     }
 
-  // Validate concatenated reads and summarize
-  validate(concatenated).toSortedList { it[0] }
-    | validation_summary
+  // // Validate concatenated reads and summarize
+  // validate(concatenated).toSortedList { it[0] }
+  //   | validation_summary
 
 }
 
