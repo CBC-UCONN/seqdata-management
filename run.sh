@@ -9,17 +9,15 @@
 
 in=$1
 out=$2
-jax=$3
-cgi=$4
+script=$3
+
 
 module load nextflow/25.10.2-ga3f5am
 
 nextflow run \
-  -c mantis.config \
+  -c $script/mantis.config \
   -w /core/cbc/core_projects/seqdata-work-dir \
   -resume \
-  process-data.nf \
-    --input_directory $in \
-    --output_directory $out \
-    --jax_meta $jax \
-    --cgi_meta $cgi
+  $script/process-data.nf \
+    --input-dir $in \
+    --output-dir $out 
