@@ -1,5 +1,4 @@
-
-
+outputDir = params.output_dir
 
 process read_qc {
   tag "${sample} - ${fastq.name}"
@@ -19,7 +18,6 @@ process read_qc {
 
 
 process read_multiqc {
-  // publishDir "${params.output_directory}", mode: "copy"
 
   input:
   path qc_files
@@ -36,7 +34,6 @@ process read_multiqc {
 
 process concatenate {
   tag "${sample}_${read}"
-  // publishDir "${params.output_directory}", mode: "copy"
 
   input:
   tuple val(sample), val(read), path(fastqs)
@@ -153,13 +150,18 @@ workflow {
       .toSortedList { a, b -> a[0] <=> b[0] }
       | validation_summary
 
+  publish:
+  read_multiqc_out = read_multiqc.out
+  concatenate_out = concatenate.out
+  
+
 }
 
 workflow.onComplete {
-  file("${params.input_dir}/*.csv").each { it.copyTo("${params.output_dir}/") }
+  file("${params.input_dir}/*.csv").each { it.copyTo("${params.output_dir}/${it.name}") }
 }
 
 output {
- concatenate {} 
- read_multiqc {}
+ concatenate_out  { path "${params.output_dir}" }
+ read_multiqc_out { path "${params.output_dir}" }
 }
