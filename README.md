@@ -1,21 +1,10 @@
 # seqdata-management
 Pipeline for managing ISG sequence data using Starfish
 
-# TODO
+# skeletal pipeline
 
-- Test the new Regex expression
-- Move instead of copy to publishDir
-- Set permissions on publishDir
+To test current logic:
 
-Create additional checks
-- Add error check ensuring same number of chunks for every read pair for each lane
-- Add error check to make sure that the same number of reads are present for every lane for each sample.
-
-# Ideas
-- Customize the thresholds for pass/fail depending on the library type with fastqc. This is apparently possible. Need to create a limits.txt and pass --limits. Same can be done for falco.
-  - In the near term. Send disclaimer.
-- Have option to use species to check for contamination in scenarios where it isn't too difficult to do.
-- Have option to check for evidence of sample mixups.
-- Have option to map to reference genome and report mapping rates.
-- Take data as single lane fastq from JAX and perform demultiplexing
-- Create globus collection and share the ID with the data delivery email.
+```
+nextflow run main.nf --platform novaseq
+```
