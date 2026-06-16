@@ -15,9 +15,9 @@ script=$3
 module load nextflow/25.10.2-ga3f5am
 
 nextflow run \
+  -resume \
   -c $script/mantis.config \
   -w /core/cbc/core_projects/seqdata-work-dir \
-  -resume \
+  -output-dir $out \
   $script/process-data.nf \
-    --input-dirs $in \
-    --output-dir $out 
+    --input-dirs $in
