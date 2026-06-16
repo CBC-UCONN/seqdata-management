@@ -23,11 +23,11 @@ process multiqc {
   path qc_files
 
   output:
-  path "read_multiqc_report.html"
+  path "multiqc_report.html"
 
   script:
   """
-  multiqc --filename read_multiqc_report.html .
+  multiqc --filename multiqc_report.html .
   """
 }
 
