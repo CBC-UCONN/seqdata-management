@@ -47,7 +47,6 @@ process concatenate {
 }
 
 process validate {
-  executor "local"
   tag "${sample}"
 
   input:
