@@ -19,5 +19,5 @@ nextflow run \
   -w /core/cbc/core_projects/seqdata-work-dir \
   -resume \
   $script/process-data.nf \
-    --input-dir $in \
+    --input-dirs $in \
     --output-dir $out 

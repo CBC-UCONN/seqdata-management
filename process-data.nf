@@ -1,25 +1,23 @@
+#!/usr/bin/env nextflow
 
-
-
-process read_qc {
-  tag "${sample} - ${fastq.name}"
+process fastqc {
+  tag "${basename} - ${sample} - ${fastq.name}"
 
   input:
-  tuple val(sample), path(fastq)
+  tuple val(basename), val(sample), path(fastq)
 
   output:
-  path "${fastq.simpleName}_fastqc_output"
+  path "${basename}_${fastq.simpleName}_fastqc_output"
 
   script:
   """
-  mkdir -p ${fastq.simpleName}_fastqc_output
-  fastqc --outdir ${fastq.simpleName}_fastqc_output ${fastq}
+  outdir="${basename}_${fastq.simpleName}_fastqc_output"
+  mkdir -p \$outdir
+  fastqc --outdir \$outdir ${fastq}
   """
 }
 
-
-process read_multiqc {
-  // publishDir "${params.output_directory}", mode: "copy"
+process multiqc {
 
   input:
   path qc_files
@@ -33,23 +31,20 @@ process read_multiqc {
   """
 }
 
-
 process concatenate {
   tag "${sample}_${read}"
-  // publishDir "${params.output_directory}", mode: "copy"
 
   input:
   tuple val(sample), val(read), path(fastqs)
 
   output:
-  tuple val(sample), val(read), path("${sample}_${read}.fastq.gz")
+  tuple val(sample), path("${sample}_${read}.fastq.gz")
 
   script:
   """
   cat ${fastqs.join(' ')} > ${sample}_${read}.fastq.gz
   """
 }
-
 
 process validate {
   executor "local"
@@ -86,7 +81,6 @@ process validate {
   
 }
 
-
 process validation_summary {
   executor "local"
   debug true
@@ -113,53 +107,69 @@ process validation_summary {
     """
 }
 
+
 workflow {
-  Channel
-      .fromPath("${params.input_dir}/*.fastq.gz")
-      .map { file ->
-          def name = file.getName()
-          def m = (name =~ /^(?:(.+)_GT\d{2}-\d+(?:_[ATGC]+-[ATGC]+)?|(Undetermined))_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/)
-          if (!m) error "Cannot parse FASTQ filename: ${name}"
-          def match = m[0]
-          def sample = match[1] ?: match[2]
-          def read   = match[3]
-          tuple(sample, read, file)
-      }
-      .set { fastq_ch }
+  main:
+  if (!params.inputDirs) error "Please provide --input-dirs"
 
-  // Run FastQC on each individual file
-  fastq_ch
-      .map { sample, read, file -> tuple(sample, file) }
-      | read_qc
+  // Directory paths channel
+  dirs_ch = Channel
+    .of(params.inputDirs.tokenize(','))
+    .flatten()
+    .map { it.trim() }
+    .map { dir -> tuple(file(dir).name, dir) }
 
-    read_multiqc(read_qc.out.collect())
+  // Fastq files channel with files matching expected pattern and excluding "Undetermined" files
+  // If files don't match expected pattern, an error will be thrown
+  reads_ch = dirs_ch
+    .flatMap { basename, dir ->
+      file("${dir}/*.fastq.gz").collect { f -> tuple(basename, f) }
+    }
+    .filter { basename, f -> !f.getName().startsWith("Undetermined") }
+    .map { basename, f ->
+      def name = f.getName()
+      def m = (name =~ /^(.+)_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/)
+      if (!m) error "Cannot parse FASTQ filename: ${name}"
+      def match = m[0]
+      def sample = match[1]
+      def read   = match[2]
+      tuple(basename, sample, read, f)
+    }
 
-  // Group by sample+read and concatenate, sorting files by filename for consistent order
-  fastq_ch
-    .groupTuple(by: [0, 1])
-    .map { sample, read, files ->
+  // FastQC on all reads
+  fastqc_ch = reads_ch
+    .map { basename, sample, read, f -> tuple(basename, sample, f) }
+    | fastqc
+
+  // MultiQC on all FastQC outputs
+  multiqc_report = fastqc_ch.collect() | multiqc
+
+  // Group reads by sample and read and concatenate
+  concatenated = reads_ch
+    .groupTuple(by: [1, 2])  // group by sample and read
+    .map { basename, sample, read, files ->
       tuple(sample, read, files.sort { it.name })
     }
     | concatenate
 
   // Group concatenated reads by sample and validate
-  concatenate.out
-      .map { sample, read, file -> tuple(sample, file) }
-      .groupTuple()
-      .map { sample, files -> tuple(sample, files.sort { it.name }) }
-      | validate
+  concatenated
+    .groupTuple()
+    .map { sample, files -> tuple(sample, files.sort { it.name }) }
+    | validate
 
+  // Summarize validation results
   validate.out
-      .toSortedList { a, b -> a[0] <=> b[0] }
-      | validation_summary
+    .toSortedList { a, b -> a[0] <=> b[0] }
+    | validation_summary
+  
+  publish:
+  concatenated_fastqs = concatenated
+  multiqc_report = multiqc_report
 
-}
-
-workflow.onComplete {
-  file("${params.input_dir}/*.csv").each { it.copyTo("${params.output_dir}/") }
 }
 
 output {
- concatenate {} 
- read_multiqc {}
-}
+  concatenated_fastqs {}
+  multiqc_report {}
+} 
