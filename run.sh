@@ -7,17 +7,16 @@
 #SBATCH --qos=general
 #SBATCH --output %x-%j.out
 
-in=$1
-out=$2
-script=$3
-
+samplesheet=$1
+in=$2
+out=$3
 
 module load nextflow/25.10.2-ga3f5am
 
 nextflow run \
+  illumina.nf \
+  -c mantis.config \
   -resume \
-  -c $script/mantis.config \
-  -w /core/cbc/core_projects/seqdata-work-dir \
-  -output-dir $out \
-  $script/process-data.nf \
-    --input-dirs $in
+  --samplesheet $samplesheet \
+  --indir $in \
+  --outdir $out
