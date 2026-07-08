@@ -178,15 +178,15 @@ workflow {
       }
     }
 
-  // fastqc_ch = reads_ch
-  //   .map { project_id, sample, read, f -> tuple(project_id, sample, f) }
-  //   | fastqc
+  fastqc_ch = reads_ch
+    .map { project_id, sample, read, f -> tuple(project_id, sample, f) }
+    | fastqc
 
-  // // Group FastQC results by project and run MultiQC per project
-  // multiqc_reports = fastqc_ch
-  //   .groupTuple()
-  //   .map { project_id, qc_dirs -> tuple(project_id, qc_dirs.flatten()) }
-  //   | multiqc
+  // Group FastQC results by project and run MultiQC per project
+  multiqc_reports = fastqc_ch
+    .groupTuple()
+    .map { project_id, qc_dirs -> tuple(project_id, qc_dirs.flatten()) }
+    | multiqc
 
   // Group by project, sample, and read — then concatenate across lanes
   concatenated = reads_ch
@@ -213,7 +213,7 @@ workflow {
 
   publish:
   concatenated_fastqs = concatenated
-  // multiqc_report = multiqc_reports
+  multiqc_report = multiqc_reports
 
 }
 
@@ -221,7 +221,7 @@ output {
   concatenated_fastqs {
     path { project_id, sample, fastq -> "${params.outdir}/${project_id}" }
   }
-  // multiqc_report {
-  //   path { project_id, report -> "${params.outdir}/${project_id}" }
-  // }
+  multiqc_report {
+    path { project_id, report -> "${params.outdir}/${project_id}" }
+  }
 }

@@ -7,16 +7,22 @@
 #SBATCH --qos=general
 #SBATCH --output %x-%j.out
 
-samplesheet=$1
-in=$2
-out=$3
+samplesheet=$(readlink -f "$1")
+in=$(readlink -f "$2")
 
+basedir=$(basename "$in")
+
+mkdir -p "$basedir"
+cd "$basedir"
+
+module load apptainer
 module load nextflow/25.10.2-ga3f5am
 
 nextflow run \
-  illumina.nf \
-  -c mantis.config \
+  ../illumina.nf \
+  -c ../mantis.config \
+  -work-dir /scratch/kcobb/${basedir}/work \
   -resume \
   --samplesheet $samplesheet \
   --indir $in \
-  --outdir $out
+  --outdir /scratch/kcobb/${basedir}/output \
