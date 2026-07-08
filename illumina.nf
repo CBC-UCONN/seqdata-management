@@ -178,6 +178,7 @@ workflow {
       }
     }
 
+  // Run FastQC on each FASTQ file
   fastqc_ch = reads_ch
     .map { project_id, sample, read, f -> tuple(project_id, sample, f) }
     | fastqc
