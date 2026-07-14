@@ -47,7 +47,7 @@ process multiqc {
   tuple val(project_id), path(qc_files)
 
   output:
-  tuple val(project_id), path("${project_id}_multiqc_report.html")
+  tuple val(project_id), path("${project_id}_multiqc_report.html"), path("${project_id}_multiqc_report_data")
 
   script:
   """
@@ -220,9 +220,9 @@ workflow {
 
 output {
   concatenated_fastqs {
-    path { project_id, sample, fastq -> "${params.outdir}/${project_id}" }
+    path { project_id, sample, fastq -> "${params.outdir}/${project_id}/reads" }
   }
   multiqc_report {
-    path { project_id, report -> "${params.outdir}/${project_id}" }
+    path { project_id, report, report_data -> "${params.outdir}/${project_id}/qc" }
   }
 }
