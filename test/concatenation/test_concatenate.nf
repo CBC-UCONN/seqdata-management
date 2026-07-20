@@ -44,5 +44,6 @@ workflow {
 output {
   concatenated_files {
     path { project_id, sample, fastq -> params.outdir }
+    mode 'copy'
   }
 }

@@ -87,7 +87,7 @@ process validate {
   if (fastqs.size() == 1)
     """
     java -jar \
-      ${workflow.projectDir}/src/validatefastq-assembly-0.1.1.jar \
+      ${task.ext.jar} \
       -i ${fastqs[0]} \
       > ${sample}_validation_report.txt 2>&1 || EXIT_CODE=\$?
     EXIT_CODE=\${EXIT_CODE:-0}
@@ -96,7 +96,7 @@ process validate {
   else if (fastqs.size() == 2)
     """
     java -jar \
-      ${workflow.projectDir}/tools/validatefastq-assembly-0.1.1.jar \
+      ${task.ext.jar} \
       -i ${fastqs[0]} \
       -j ${fastqs[1]} \
       > ${sample}_validation_report.txt 2>&1 || EXIT_CODE=\$?

@@ -21,8 +21,8 @@ module load nextflow/25.10.2-ga3f5am
 nextflow run \
   ../illumina.nf \
   -c ../mantis.config \
-  -work-dir /scratch/kcobb/${basedir}/work \
+  -work-dir /sandbox/kcobb/${basedir}/work \
   -resume \
   --samplesheet $samplesheet \
   --indir $in \
-  --outdir /scratch/kcobb/${basedir}/output \
+  --outdir /sandbox/kcobb/${basedir}/output \
