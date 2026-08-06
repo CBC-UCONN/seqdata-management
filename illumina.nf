@@ -1,21 +1,31 @@
 #!/usr/bin/env nextflow
 
+
+// Parse a FASTQ file into (project_id, sample, read, fastq)
+def parseFastq = { f, id, pat ->
+  def m = (f.name =~ pat)
+  if (!m) error "Cannot parse FASTQ filename: ${f.name}"
+  tuple(id, m[0][1], m[0][2], f)
+}
+
+
 // BCL Convert
 process bcl_convert {
   input:
-  tuple path(run_dir), path(samplesheet)
+  path(bcl_dir)
 
   output:
   path("fastqs")
 
+  // TODO: Remove samplesheet argument
   script:
   """
   bcl-convert \
-    --bcl-input-directory ${run_dir} \
+    --bcl-input-directory ${bcl_dir} \
     --bcl-sampleproject-subdirectories true \
     --output-directory fastqs \
-    --bcl-num-conversion-threads ${task.cpus} \
-    --sample-sheet ${samplesheet}
+    --sample-sheet ${params.samplesheet} \
+    --bcl-num-conversion-threads ${task.cpus}
   """
 }
 
@@ -51,7 +61,7 @@ process multiqc {
 
   script:
   """
-  multiqc --filename ${project_id}_multiqc_report.html .
+  multiqc --filename ${project_id}_multiqc_report.html . 
   """
 }
 
@@ -67,9 +77,14 @@ process concatenate {
   tuple val(project_id), val(sample), path("${sample}_${read}.fastq.gz")
 
   script:
-  """
-  cat ${fastqs.sort { it.name }.join(' ')} > ${sample}_${read}.fastq.gz
-  """
+  if (fastqs.size() == 1)
+    """
+    ln -s ${fastqs[0]} ${sample}_${read}.fastq.gz
+    """
+  else
+    """
+    cat ${fastqs.sort { it.name }.join(' ')} > ${sample}_${read}.fastq.gz
+    """
 }
 
 
@@ -138,45 +153,44 @@ process validation_summary {
 
 
 workflow {
-  if (!params.indir)       error "Please provide --indir"
-  if (!params.samplesheet) error "Please provide --samplesheet"
-  if (!params.outdir)      error "Please provide --outdir"
+  if (!params.outdir)    error "Missing argument: --outdir"
+  if (!params.proj_metadata) error "Missing argument: --proj_metadata"
 
-  // Validate samplesheet columns
-  def sheet = file(params.samplesheet)
-  def required_cols = ['Lane', 'Sample_ID', 'index', 'index2', 'Sample_Project']
-  def lines = sheet.readLines()
-  def data_idx = lines.findIndexOf { it.startsWith('[Data]') }
-  if (data_idx == -1) error "Samplesheet has no [Data] section"
-  def header = lines[data_idx + 1].tokenize(',')*.trim()
-  def missing = required_cols.findAll { !(it in header) }
-  if (missing) error "Samplesheet is missing required columns: ${missing.join(', ')}"
+  //TODO: Copy QC when using merge directories
 
-  // Build a channel of unique Sample_Project values from the samplesheet
-  def proj_id = header.indexOf('Sample_Project')
-  projects_ch = Channel.of(
-    lines[(data_idx + 2)..-1]
-      .findAll { it.trim() }
-      .collect { it.tokenize(',')[proj_id]?.trim() }
-      .unique()
-  ).flatten()
-
-  // Build channel for BCL Convert input
-  bcl_in = Channel.value(tuple(file(params.indir), sheet))
-
-  // Run BCL Convert
-  bcl_out = bcl_in | bcl_convert
-
-  // Emit one tuple per FASTQ file: (project_id, sample, read, fastq)
-  reads_ch = bcl_out
-    .flatMap { fastqs_dir ->
-      file("${fastqs_dir}/**/*.fastq.gz").collect { f ->
-        def project_id = f.parent.name
-        def m = (f.name =~ /^(.+)_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/)
-        if (!m) error "Cannot parse FASTQ filename: ${f.name}"
-        tuple(project_id, m[0][1], m[0][2], f)
-      }
+  // Parse project info CSV into a channel of project IDs
+  projects_ch = Channel
+    .fromPath(params.proj_metadata)
+    .splitCsv(header: true)
+    .map { row ->
+        tuple(row.Project_ID, row.PI, row.Emails, row.Merge_Path)
     }
+
+  // If using BCL input
+  if (!params.fastq_dir) {
+    if (!params.bcl_dir)     error "Missing argument --bcl_dir"
+
+    // Validate samplesheet
+    // validate_samplesheet(params.bcl_dir, params.proj_metadata)
+
+    // Run BCL Convert
+    bcl_out = bcl_convert(params.bcl_dir)
+
+  }
+
+
+  // Get fastq paths from either the fastq_dir or the bcl_out directory 
+  def bcl_out_pattern = ~/^(.+)_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/
+
+  if (params.fastq_dir) { 
+    // Fastq input
+    reads_ch = Channel.fromPath("${params.fastq_dir}/**/*.fastq.gz").map { f -> parseFastq(f, f.parent.name, bcl_out_pattern) }
+  } else if (params.bcl_dir) { 
+    // BCL input
+    reads_ch = bcl_out.flatMap { fastqs_dir -> file("${fastqs_dir}/**/*.fastq.gz").collect { f -> parseFastq(f, f.parent.name, bcl_out_pattern) } }
+  } else {
+    error "Must provide either: --fastq_dir or --bcl_dir"
+  }
 
   // Run FastQC on each FASTQ file
   fastqc_ch = reads_ch
@@ -189,8 +203,27 @@ workflow {
     .map { project_id, qc_dirs -> tuple(project_id, qc_dirs.flatten()) }
     | multiqc
 
-  // Group by project, sample, and read — then concatenate across lanes
-  concatenated = reads_ch
+  // Get fastq paths from merge directories if any
+  def merge_pattern = ~/^(.+)_([RI]\d+)\.fastq\.gz$/
+
+  merge_reads_ch = projects_ch
+    .flatMap { project_id, pi, emails, merge_paths ->
+      merge_paths.split(":").collect { dir ->
+        tuple(project_id, dir.trim())
+      }
+    }
+    .flatMap { project_id, dir ->
+      file("${dir}/reads/*.fastq.gz").collect { fq ->
+        tuple(project_id, fq)
+      }
+    }
+    .map { project_id, f -> parseFastq(f, project_id, merge_pattern) }
+
+  // Concatenate new reads with any reads from merge directories
+  all_reads_ch = reads_ch.concat(merge_reads_ch)
+
+  // Group by project, sample, and read — then concatenate
+  concatenated = all_reads_ch
     .groupTuple(by: [0, 1, 2])
     .map { project_id, sample, read, files -> tuple(project_id, sample, read, files.sort { it.name }) }
     | concatenate
