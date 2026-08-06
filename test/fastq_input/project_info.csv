@@ -1,0 +1,3 @@
+Project_ID,PI,Emails,Merge_Path
+Project1,Haldane,,data/merge_dirs/project1:test
+Project2,Wallace,,data/merge_dirs/project2
