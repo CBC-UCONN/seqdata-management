@@ -1,5 +1,6 @@
 # seqdata-management
-Pipeline for managing ISG sequence data using Starfish
+Pipeline for managing ISG Sequencing Core data
+
 
 # TODO
 - Create function for file grouping and create test for it.
