@@ -1,0 +1,30 @@
+nextflow_workflow {
+
+	name "Test Workflow ILLUMINA_WORKFLOW using fastq_dir"
+	script "../../workflows/illumina.nf"
+	workflow "ILLUMINA_WORKFLOW"
+
+	test("Should run with --fastq_dir input") {
+
+		when {
+			params {
+				proj_info = "${baseDir}/tests/fixtures/fastq_input/project_info.csv"
+				fastq_dir = "${baseDir}/tests/fixtures/fastq_input/data/bclconvert-output"
+			}
+		}
+
+		then {
+			assert workflow.success
+
+			with(workflow.out.concatenated_fastqs) {
+				assert size() > 0
+			}
+
+			with(workflow.out.multiqc_report) {
+				assert size() > 0
+			}
+		}
+
+	}
+
+}

@@ -1,0 +1,40 @@
+nextflow_process {
+
+    name "Test Process concatenate"
+    script "../../workflows/illumina.nf"
+    process "concatenate"
+
+    test("Should concatenate lane fastqs for one sample/read") {
+
+        when {
+            process {
+                """
+                input[0] = Channel.of(
+                    tuple(
+                        "Project1",
+                        "SAMPLE1",
+                        "R1",
+                        [
+                            file("${baseDir}/tests/fixtures/fastq_process/SAMPLE1_S1_L001_R1_001.fastq.gz", checkIfExists: true),
+                            file("${baseDir}/tests/fixtures/fastq_process/SAMPLE1_S1_L002_R1_001.fastq.gz", checkIfExists: true)
+                        ]
+                    )
+                )
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            assert process.out[0].size() == 1
+
+            def result = process.out[0].get(0)
+            assert result[0] == "Project1"
+            assert result[1] == "SAMPLE1"
+            assert result[2].toString().endsWith("SAMPLE1_R1.fastq.gz")
+            assert path(result[2]).linesGzip.size() > 0
+        }
+
+    }
+
+}

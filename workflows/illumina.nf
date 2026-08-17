@@ -213,58 +213,58 @@ workflow ILLUMINA_WORKFLOW {
   fastqc_ch = reads_ch
     .map { project_id, sample, read, f -> tuple(project_id, sample, f) }
     .view()
-    // | fastqc
+    | fastqc
 
-  // // Group FastQC results by project and run MultiQC per project
-  // multiqc_reports = fastqc_ch
-  //   .groupTuple()
-  //   .map { project_id, qc_files -> tuple(project_id, qc_files.flatten()) }
-  //   | multiqc
+  // Group FastQC results by project and run MultiQC per project
+  multiqc_reports = fastqc_ch
+    .groupTuple()
+    .map { project_id, qc_files -> tuple(project_id, qc_files.flatten()) }
+    | multiqc
 
-  // // Get fastq paths from merge directories if any
-  // def merge_pattern = ~/^(.+)_([RI]\d+)\.fastq\.gz$/
+  // Get fastq paths from merge directories if any
+  def merge_pattern = ~/^(.+)_([RI]\d+)\.fastq\.gz$/
 
-  // merge_reads_ch = projects_ch
-  //   .flatMap { project_id, pi, emails, merge_paths, index_set ->
-  //     merge_paths.split(":").collect { dir ->
-  //       tuple(project_id, dir.trim())
-  //     }
-  //   }
-  //   .flatMap { project_id, dir ->
-  //     file("${dir}/reads/*.fastq.gz").collect { fq ->
-  //       tuple(project_id, fq)
-  //     }
-  //   }
-  //   .map { project_id, f -> parseFastq(f, project_id, merge_pattern) }
+  merge_reads_ch = projects_ch
+    .flatMap { project_id, pi, emails, merge_paths, index_set ->
+      merge_paths.split(":").collect { dir ->
+        tuple(project_id, dir.trim())
+      }
+    }
+    .flatMap { project_id, dir ->
+      file("${dir}/reads/*.fastq.gz").collect { fq ->
+        tuple(project_id, fq)
+      }
+    }
+    .map { project_id, f -> parseFastq(f, project_id, merge_pattern) }
 
-  // // Concatenate new reads with any reads from merge directories
-  // all_reads_ch = reads_ch.concat(merge_reads_ch)
+  // Concatenate new reads with any reads from merge directories
+  all_reads_ch = reads_ch.concat(merge_reads_ch)
 
-  // // Group by project, sample, and read — then concatenate
-  // concatenated = all_reads_ch
-  //   .groupTuple(by: [0, 1, 2])
-  //   .map { project_id, sample, read, files -> tuple(project_id, sample, read, files.sort { it.name }) }
-  //   | concatenate
+  // Group by project, sample, and read — then concatenate
+  concatenated = all_reads_ch
+    .groupTuple(by: [0, 1, 2])
+    .map { project_id, sample, read, files -> tuple(project_id, sample, read, files.sort { it.name }) }
+    | concatenate
 
-  // // Group concatenated reads by (project_id, sample) and validate
-  // concatenated
-  //   .groupTuple(by: [0, 1])
-  //   .map { project_id, sample, files -> tuple(project_id, sample, files.sort { it.name }) }
-  //   | validate
+  // Group concatenated reads by (project_id, sample) and validate
+  concatenated
+    .groupTuple(by: [0, 1])
+    .map { project_id, sample, files -> tuple(project_id, sample, files.sort { it.name }) }
+    | validate
 
-  // // Summarize validation results per project
-  // validate.out
-  //   .groupTuple()
-  //   .map { project_id, samples, exit_codes, fastq_names ->
-  //     def items = [samples, exit_codes, fastq_names]
-  //       .transpose()
-  //       .sort { a, b -> a[0] <=> b[0] }
-  //     tuple(project_id, items)
-  //   }
-  //   | validation_summary
+  // Summarize validation results per project
+  validate.out
+    .groupTuple()
+    .map { project_id, samples, exit_codes, fastq_names ->
+      def items = [samples, exit_codes, fastq_names]
+        .transpose()
+        .sort { a, b -> a[0] <=> b[0] }
+      tuple(project_id, items)
+    }
+    | validation_summary
 
-  // emit:
-  // concatenated_fastqs = concatenated
-  // multiqc_report = multiqc_reports
+  emit:
+  concatenated_fastqs = concatenated
+  multiqc_report = multiqc_reports
 }
 
