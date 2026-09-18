@@ -6,7 +6,7 @@ actual=$(python3 ../../validate_samplesheet.py \
   --sample-sheet SampleSheet.csv 2>&1)
 
 if echo "$actual" | tail -3 | grep -qF "$expected"; then
-  echo "PASS: script failed with expected error"
+  echo "PASS: failed with expected error"
 else
   echo "FAIL: unexpected output:"
   echo "$actual"

@@ -13,6 +13,7 @@ def parse_info(info_path):
     projects = {}
     with open(info_path) as fh:
         reader = csv.DictReader(line for line in fh if line.strip())
+        # TODO: Make column checks not case sensitive.
         required_cols = {"Sample_Project", "PI", "Emails", "Merge_Paths", "Index_Set"}
         missing = required_cols - set(reader.fieldnames)
         if missing:

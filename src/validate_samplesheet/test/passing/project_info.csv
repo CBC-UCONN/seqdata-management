@@ -1,6 +1,6 @@
-Project_ID,PI,Emails,Merge_Path,Index_Set
-Project1,,,,IDT_for_Illumina_UD_Set_A
-Project2,,,,IDT_for_Illumina_UD_Set_B
-Project3,,,,IDT_for_Illumina_UD_Set_C
-Project4,,,,IDT_for_Illumina_UD_Set_D
-Project5,,,,Illumina_Single_Cell_UD
+Sample_Project,PI,Emails,Merge_Paths,Index_Set
+Project1,Wallace,wallace@mail.com;darwin@mail.com,Path1,IDT_for_Illumina_UD_Set_A
+Project2,Morgan,morgan@mail.com;sturtevant@mail.com,path1;path2,IDT_for_Illumina_UD_Set_B
+Project3,Haldane,haldane@mail.com,,IDT_for_Illumina_UD_Set_C
+Project4,Dobzhansky,dobzhansky@mail.com,,IDT_for_Illumina_UD_Set_D
+Project5,Bateson,bateson@mail.com,,Illumina_Single_Cell_UD

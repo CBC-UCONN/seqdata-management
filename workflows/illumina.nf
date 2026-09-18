@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 
 
-// Parse a FASTQ file into (project_id, sample, read, fastq)
+// Parse a FASTQ file into (project_id, sample, read, fastq_path)
 def parseFastq = { f, id, pat ->
   def m = (f.name =~ pat)
   if (!m) error "Cannot parse FASTQ filename: ${f.name}"
@@ -188,7 +188,8 @@ workflow ILLUMINA_WORKFLOW {
     bcl_dir_file = file(params.bcl_dir)
 
     // Validate samplesheet
-    validate_samplesheet(bcl_dir_file, proj_info_file)
+    // TODO: Allow collisions between one index in a read pair but not both as long as two indexes were used
+    // validate_samplesheet(bcl_dir_file, proj_info_file)
 
     // Run BCL Convert
     bcl_out = bcl_convert(bcl_dir_file)

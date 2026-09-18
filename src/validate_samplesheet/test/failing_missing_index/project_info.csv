@@ -1,2 +1,2 @@
-Project_ID,PI,Emails,Merge_Path,Index_Set
-Project1,,,,IDT_for_Illumina_UD_Set_B
+Sample_Project,PI,Emails,Merge_Paths,Index_Set
+Project1,Morgan,morgan@mail.com,,IDT_for_Illumina_UD_Set_B
