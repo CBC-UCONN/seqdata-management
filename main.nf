@@ -1,8 +1,7 @@
-include { ILLUMINA_WORKFLOW } from './workflows/illumina.nf'
+include { ILLUMINA_WORKFLOW } from './workflows/illumina2.nf'
 
 workflow {
   if (!params.outdir)    error "Missing argument: --outdir"
-  if (!params.proj_info) error "Missing argument: --proj_info"
 
   main:
     switch( params.workflow ) {

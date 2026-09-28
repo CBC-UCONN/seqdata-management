@@ -7,26 +7,35 @@
 #SBATCH --qos=general
 #SBATCH --output %x-%j.out
 
-WORKFLOW=$1
-PROJ_INFO=$2
-BCL_DIR=$3
-WORK_DIR=$4
-OUTDIR=$5
+BCL_DIR=$1
+WORK_DIR=$2
+OUTDIR=$3
+SAMPLESHEET=$4
+shift 4
 
-PROJ_INFO=$(realpath "$PROJ_INFO")
-BCL_DIR=$(realpath "$BCL_DIR")
-OUTDIR=$(realpath -m "$OUTDIR")
-WORK_DIR=$(realpath -m "$WORK_DIR")
+ARGS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --lanes)
+      ARGS+=(--lanes "$2")
+      shift 2
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      exit 1
+      ;;
+  esac
+done
 
 mkdir -p "$OUTDIR" "$WORK_DIR"
 
 module load nextflow/25.10.2-ga3f5am
 
-nextflow run main.nf \
+nextflow run illumina2.nf \
   -resume \
   -work-dir $WORK_DIR \
   -c mantis.config \
-  --workflow $WORKFLOW \
   --bcl_dir $BCL_DIR \
   --outdir $OUTDIR \
-  --proj_info $PROJ_INFO
+  "${ARGS[@]}" \
+  --samplesheet $SAMPLESHEET
