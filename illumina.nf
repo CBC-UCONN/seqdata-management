@@ -343,8 +343,9 @@ output {
     path { project, sample, read, fastq -> "${params.outdir}/${project}/fastq" }
   }
 
+  // TODO: Also output concatenated BCL Convert reports
   multiqc_report_bcl_convert {
-    path { report -> "${params.outdir}" }
+    path { report -> "${params.outdir}/bcl_convert" }
   }
 
   multiqc_report_fastqc {

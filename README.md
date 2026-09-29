@@ -3,15 +3,13 @@ Pipeline for managing ISG Sequencing Core data
 
 
 # TODO
-- Check undetermined reads for known barcodes, or some way to try and catch barcode mistakes using undetermined reads.
-- Also check for over represented barcodes in undetermined reads. 
-- Create function for file grouping and create test for it.
 - Move instead of copy to outdir
 - Set permissions on outir
 - Validation test for header mismatch currently failing
 - Implement bbmap sendsketch
 - Sourmash?
 - Kraken
+- Fastp QC
 - FastQ Screen
 
 

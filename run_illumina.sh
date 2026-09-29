@@ -65,7 +65,7 @@ mkdir -p "$OUTDIR" "$WORKDIR" || exit 1
 
 module load nextflow/25.10.2-ga3f5am || exit 1
 
-nextflow run illumina2.nf \
+nextflow run illumina.nf \
     -resume \
     -c mantis.config \
     -work-dir "$WORKDIR" \
