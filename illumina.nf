@@ -151,7 +151,7 @@ if (!params.lanes) {
     lanes_list = bcl_in_dir ? inferLanes(bcl_in_dir) : inferLanesFromFastqsDir(bcl_out_dir)
     log.info "--lanes not set to a specific list; inferred lanes: ${lanes_list.join(', ')}"
 } else {
-    lanes_list = params.lanes.tokenize(',').collect { it.trim().toInteger() }
+  lanes_list = params.lanes.toString().tokenize(',').collect { it.trim().toInteger() }
 }
 
 log.info "BCL directory        : ${params.bcl_dir ?: '(none)'}"
