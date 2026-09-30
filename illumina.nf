@@ -161,6 +161,9 @@ log.info "Lanes to run         : ${lanes_list.join(', ')}"
 
 process BCL_CONVERT {
   tag "lane${lane}"
+  // bcl_dir's mtime/size can change between runs (e.g. touched by backup/monitoring
+  // processes), which otherwise busts the resume cache on every invocation
+  cache 'lenient'
 
   input:
   val(lane)

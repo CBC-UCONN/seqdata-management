@@ -59,7 +59,7 @@ set --
 if [ -n "$BCL_DIR" ];     then set -- "$@" --bcl_dir "$BCL_DIR"; fi
 if [ -n "$FASTQS_DIR" ];  then set -- "$@" --fastqs_dir "$FASTQS_DIR"; fi
 if [ -n "$LANES" ];       then set -- "$@" --lanes "$LANES"; fi
-if [ -n "$SAMPLESHEET" ]; then set -- "$@" --samplesheet "$SAMPLESHEET  "; fi
+if [ -n "$SAMPLESHEET" ]; then set -- "$@" --samplesheet "$SAMPLESHEET"; fi
 
 mkdir -p "$OUTDIR" "$WORKDIR" || exit 1
 
