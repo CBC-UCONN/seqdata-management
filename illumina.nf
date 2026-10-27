@@ -48,6 +48,7 @@
 
 params.bcl_dir               = null
 params.fastqs_dir            = null  // reuse pre-existing BCL Convert output instead of running bcl-convert
+params.project_dirs          = null  // directory of <project>/*.fastq.gz containing all lanes, no lane<N> level
 params.samplesheet           = null
 params.lanes                 = null  // "<int>[,int]", Infered from bcl_dir/fastqs_dir if null
 params.extra_bclconvert_args = ""     // any extra bcl-convert flags, passed through verbatim
@@ -62,6 +63,8 @@ def helpMessage() {
       --bcl_dir           Path to the Illumina BCL run directory
       --fastqs_dir        Path to a directory with pre-existing BCL Convert
                           output, containing "lane<N>" subdirectories
+      --project_dirs      Path to a directory with one subdirectory per project,
+                          each holding per-lane FASTQs (no lane<N> level)
     Optional:
       --samplesheet       Path to a SampleSheet.csv (default: none, --bcl_dir only)
       --lanes             Comma-separated lane numbers, e.g. "1,2,3,4",
@@ -80,14 +83,14 @@ if (params.help) {
     exit 0
 }
 
-if (!params.bcl_dir && !params.fastqs_dir) {
-    log.error "Missing required parameter: --bcl_dir or --fastqs_dir"
+if (!params.bcl_dir && !params.fastqs_dir && !params.project_dirs) {
+    log.error "Missing required parameter: --bcl_dir, --fastqs_dir, or --project_dirs"
     helpMessage()
     exit 1
 }
 
-if (params.bcl_dir && params.fastqs_dir) {
-    log.error "--bcl_dir and --fastqs_dir are mutually exclusive"
+if ([params.bcl_dir, params.fastqs_dir, params.project_dirs].count { it } > 1) {
+    log.error "--bcl_dir, --fastqs_dir and --project_dirs are mutually exclusive"
     helpMessage()
     exit 1
 }
@@ -146,8 +149,15 @@ def inferLanesFromFastqsDir(fastqsDirFile) {
         .sort()
 }
 
-def lanes_list
-if (!params.lanes) {
+def project_dirs_in = params.project_dirs ? file(params.project_dirs) : null
+if (project_dirs_in && !project_dirs_in.isDirectory()) {
+    exit 1, "Project directories path not found: ${params.project_dirs}"
+}
+
+def lanes_list = []
+if (project_dirs_in) {
+    // Lanes are not used; FASTQ filenames carry the lane
+} else if (!params.lanes) {
     lanes_list = bcl_in_dir ? inferLanes(bcl_in_dir) : inferLanesFromFastqsDir(bcl_out_dir)
     log.info "--lanes not set to a specific list; inferred lanes: ${lanes_list.join(', ')}"
 } else {
@@ -157,11 +167,12 @@ if (!params.lanes) {
 log.info "BCL directory        : ${params.bcl_dir ?: '(none)'}"
 log.info "Fastqs directory     : ${params.fastqs_dir ?: '(none)'}"
 log.info "Sample sheet         : ${params.samplesheet ?: '(none)'}"
-log.info "Lanes to run         : ${lanes_list.join(', ')}"
+log.info "Project directories  : ${params.project_dirs ?: '(none)'}"
+log.info "Lanes to run         : ${lanes_list ? lanes_list.join(', ') : '(n/a)'}"
 
 process BCL_CONVERT {
   tag "lane${lane}"
-
+  
   input:
   val(lane)
   path(bcl_dir)
@@ -281,7 +292,10 @@ def parseFastq(f, project, pattern) {
 workflow {
   main:
 
-  if (bcl_out_dir) {
+  if (project_dirs_in) {
+    // Single directory of project directories; all lanes already side by side
+    bcl_out_dir_ch = Channel.of(project_dirs_in)
+  } else if (bcl_out_dir) {
     // Reuse pre-existing BCL Convert output instead of running bcl-convert
     bcl_out_dir_ch = Channel.fromList(lanes_list)
       .map { lane -> file("${bcl_out_dir}/lane${lane}") }
@@ -294,7 +308,7 @@ workflow {
     bcl_out_dir_ch = BCL_CONVERT.out
   }
 
-  MULTIQC_BCL_CONVERT(bcl_out_dir_ch.collect())
+  // MULTIQC_BCL_CONVERT(bcl_out_dir_ch.collect())
 
   // Get project, sample, read, and fastq path from each FASTQ file
   def bcl_out_pattern = ~/^(.+)_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/
@@ -332,7 +346,7 @@ workflow {
 
   publish:
   concatenated_fastqs = concatenated_ch
-  multiqc_report_bcl_convert      = MULTIQC_BCL_CONVERT.out
+  // multiqc_report_bcl_convert      = MULTIQC_BCL_CONVERT.out
   multiqc_report_fastqc           = MULTIQC_FASTQC.out  
 
 }
@@ -344,9 +358,10 @@ output {
   }
 
   // TODO: Also output concatenated BCL Convert reports
-  multiqc_report_bcl_convert {
-    path { report -> "${params.outdir}/bcl_convert" }
-  }
+  // multiqc_report_bcl_convert {
+  //   // path { report -> "${params.outdir}/bcl_convert" }
+  //   path { "bcl_convert"}
+  // }
 
   multiqc_report_fastqc {
     path { project, report -> "${params.outdir}/${project}" }
