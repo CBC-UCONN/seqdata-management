@@ -11,7 +11,7 @@ prog=${0##*/}
 
 usage() {
     cat >&2 <<EOF
-Usage: $prog [-b bcl_dir] [-f fastqs_dir] [-l lanes] [-s samplesheet] work_dir outdir
+Usage: $prog [-b bcl_dir] [-f fastqs_dir] [-p project_dirs] [-l lanes] [-s samplesheet] work_dir outdir
 
 Arguments:
   work_dir        Nextflow work directory
@@ -19,7 +19,8 @@ Arguments:
 
 Options:
   -b bcl_dir      BCL input directory
-  -f fastqs_dir   FASTQ input directory
+  -f fastqs_dir   FASTQ input directory (lane<N> subdirectories)
+  -p project_dirs directory of project subdirectories with per-lane FASTQs
   -l lanes        lanes to process
   -s samplesheet  sample sheet path
   -h              show this help
@@ -28,14 +29,16 @@ EOF
 
 BCL_DIR=
 FASTQS_DIR=
+PROJECT_DIRS=
 LANES=
 SAMPLESHEET=
 
-while getopts ':hb:f:l:s:' opt; do
+while getopts ':hb:f:p:l:s:' opt; do
     case $opt in
         h) usage; exit 0 ;;
         b) BCL_DIR=$OPTARG ;;
         f) FASTQS_DIR=$OPTARG ;;
+        p) PROJECT_DIRS=$OPTARG ;;
         l) LANES=$OPTARG ;;
         s) SAMPLESHEET=$OPTARG ;;
         :) printf '%s: option -%s requires an argument\n' "$prog" "$OPTARG" >&2
@@ -58,6 +61,7 @@ OUTDIR=$2
 set --
 if [ -n "$BCL_DIR" ];     then set -- "$@" --bcl_dir "$BCL_DIR"; fi
 if [ -n "$FASTQS_DIR" ];  then set -- "$@" --fastqs_dir "$FASTQS_DIR"; fi
+if [ -n "$PROJECT_DIRS" ]; then set -- "$@" --project_dirs "$PROJECT_DIRS"; fi
 if [ -n "$LANES" ];       then set -- "$@" --lanes "$LANES"; fi
 if [ -n "$SAMPLESHEET" ]; then set -- "$@" --samplesheet "$SAMPLESHEET"; fi
 
