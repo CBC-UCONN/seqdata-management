@@ -78,5 +78,5 @@ nextflow run illumina.nf \
     -resume \
     -c mantis.config \
     -work-dir "$WORKDIR" \
-    --outdir "$OUTDIR" \
+    -output-dir "$OUTDIR" \
     "$@"

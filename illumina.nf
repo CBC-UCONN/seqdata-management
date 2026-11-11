@@ -57,7 +57,6 @@ params.proj_info             = null  // CSV with Sample_Project and Preexisting_
 params.samplesheet           = null
 params.lanes                 = null  // "<int>[,int]", Infered from bcl_dir/fastqs_dir if null
 params.extra_bclconvert_args = ""     // any extra bcl-convert flags, passed through verbatim
-params.outdir                = "results"
 params.help                  = false
 
 def helpMessage() {
@@ -81,7 +80,7 @@ def helpMessage() {
       --extra_bclconvert_args
                           Extra arguments passed through to bcl-convert as-is
                           (--bcl_dir only)
-      --outdir            Output directory (default: 'results')
+      -output-dir         Output directory (default: 'results')
     """.stripIndent()
 }
 
@@ -327,7 +326,10 @@ workflow {
 
   // Run Sequali on the original per-lane FASTQ pairs
   SEQUALI(pairs_ch)
-  MULTIQC(SEQUALI.out.map { project, _sample, _pair_id, json -> tuple(project, json) }.groupTuple(by: [0]))
+  MULTIQC(SEQUALI.out
+    .map { project, _sample, _pair_id, json -> tuple(project, json) }
+    .groupTuple(by: [0])
+  )
 
   // Get preexisting FASTQs from project metadata paths, if provided for a project ID.
   preexisting_reads_ch = projects_ch
@@ -387,12 +389,11 @@ workflow {
   // Use RENAME_SEQUALI 
   SEQUALI_FINAL(final_pairs_ch)
 
-  combined_qc_ch = SEQUALI_FINAL.out
+  // Final MultiQC report over all concatenated sequali outputs
+  MULTIQC_FINAL(SEQUALI_FINAL.out
     .map { project, _sample, _pair_id, json -> tuple(project, json) }
     .groupTuple(by: [0])
-
-  // Final MultiQC report over all concatenated sequali outputs
-  MULTIQC_FINAL(combined_qc_ch)
+  )
 
   publish:
   concatenated_fastqs = final_reads_ch
@@ -402,19 +403,19 @@ workflow {
 
 output {
   concatenated_fastqs {
-    path { project, _sample, _reads, _fqs -> "${params.outdir}/${project}/fastq" }
+    path { project, _sample, _reads, _fqs -> "${project}/fastq" }
   }
 
   multiqc_report_lane {
     mode 'copy'
     path { project, report ->
-      report >> "${params.outdir}/${project}/lane_multiqc_report.html"
+      report >> "${project}/lane_multiqc_report.html"
     }
   }
 
   multiqc_report_final {
     mode 'copy'
-    path { project, _report -> "${params.outdir}/${project}" }
+    path { project, _report -> "${project}" }
   }
 }
 
