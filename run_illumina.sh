@@ -23,6 +23,7 @@ Options:
   -p project_dirs directory of project subdirectories with per-lane FASTQs
   -l lanes        lanes to process
   -s samplesheet  sample sheet path
+  -i proj_info    project metadata CSV path
   -h              show this help
 EOF
 }
@@ -32,8 +33,9 @@ FASTQS_DIR=
 PROJECT_DIRS=
 LANES=
 SAMPLESHEET=
+PROJ_INFO=
 
-while getopts ':hb:f:p:l:s:' opt; do
+while getopts ':hb:f:p:l:s:i:' opt; do
     case $opt in
         h) usage; exit 0 ;;
         b) BCL_DIR=$OPTARG ;;
@@ -41,6 +43,7 @@ while getopts ':hb:f:p:l:s:' opt; do
         p) PROJECT_DIRS=$OPTARG ;;
         l) LANES=$OPTARG ;;
         s) SAMPLESHEET=$OPTARG ;;
+        i) PROJ_INFO=$OPTARG ;;
         :) printf '%s: option -%s requires an argument\n' "$prog" "$OPTARG" >&2
            usage; exit 2 ;;
         \?) printf '%s: unknown option -%s\n' "$prog" "$OPTARG" >&2
@@ -64,14 +67,16 @@ if [ -n "$FASTQS_DIR" ];  then set -- "$@" --fastqs_dir "$FASTQS_DIR"; fi
 if [ -n "$PROJECT_DIRS" ]; then set -- "$@" --project_dirs "$PROJECT_DIRS"; fi
 if [ -n "$LANES" ];       then set -- "$@" --lanes "$LANES"; fi
 if [ -n "$SAMPLESHEET" ]; then set -- "$@" --samplesheet "$SAMPLESHEET"; fi
+if [ -n "$PROJ_INFO" ];   then set -- "$@" --proj_info "$PROJ_INFO"; fi
 
 mkdir -p "$OUTDIR" "$WORKDIR" || exit 1
 
 module load nextflow/25.10.2-ga3f5am || exit 1
+module load apptainer/1.4.4-gcc-11.4.0-znzbvwm || exit 1
 
 nextflow run illumina.nf \
     -resume \
     -c mantis.config \
     -work-dir "$WORKDIR" \
-    --outdir "$OUTDIR" \
+    -output-dir "$OUTDIR" \
     "$@"

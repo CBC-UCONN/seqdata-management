@@ -46,13 +46,17 @@
  * e.g. fastqs_dir/lane1, fastqs_dir/lane2, ...
  */
 
+// include { FASTQC; FASTQC as FASTQC_CONCAT } from './modules/fastqc.nf'
+include { SEQUALI; SEQUALI as SEQUALI_FINAL } from './modules/sequali.nf'
+include { MULTIQC; MULTIQC as MULTIQC_FINAL } from './modules/multiqc.nf'
+
 params.bcl_dir               = null
 params.fastqs_dir            = null  // reuse pre-existing BCL Convert output instead of running bcl-convert
 params.project_dirs          = null  // directory of <project>/*.fastq.gz containing all lanes, no lane<N> level
+params.proj_info             = null  // CSV with Sample_Project and Preexisting_Paths columns
 params.samplesheet           = null
 params.lanes                 = null  // "<int>[,int]", Infered from bcl_dir/fastqs_dir if null
 params.extra_bclconvert_args = ""     // any extra bcl-convert flags, passed through verbatim
-params.outdir                = "results"
 params.help                  = false
 
 def helpMessage() {
@@ -66,6 +70,8 @@ def helpMessage() {
       --project_dirs      Path to a directory with one subdirectory per project,
                           each holding per-lane FASTQs (no lane<N> level)
     Optional:
+      --proj_info         CSV metadata file with columns:
+                          Sample_Project,Preexisting_Paths
       --samplesheet       Path to a SampleSheet.csv (default: none, --bcl_dir only)
       --lanes             Comma-separated lane numbers, e.g. "1,2,3,4",
                           or "all" to infer from bcl_dir/Data/Intensities/BaseCalls
@@ -74,38 +80,11 @@ def helpMessage() {
       --extra_bclconvert_args
                           Extra arguments passed through to bcl-convert as-is
                           (--bcl_dir only)
-      --outdir            Output directory (default: 'results')
+      -output-dir         Output directory (default: 'results')
     """.stripIndent()
 }
 
-if (params.help) {
-    helpMessage()
-    exit 0
-}
 
-if (!params.bcl_dir && !params.fastqs_dir && !params.project_dirs) {
-    log.error "Missing required parameter: --bcl_dir, --fastqs_dir, or --project_dirs"
-    helpMessage()
-    exit 1
-}
-
-if ([params.bcl_dir, params.fastqs_dir, params.project_dirs].count { it } > 1) {
-    log.error "--bcl_dir, --fastqs_dir and --project_dirs are mutually exclusive"
-    helpMessage()
-    exit 1
-}
-
-// Check if the BCL directory exists and set variable
-def bcl_in_dir = params.bcl_dir ? file(params.bcl_dir) : null
-if (bcl_in_dir && !bcl_in_dir.exists()) {
-  exit 1, "BCL directory not found: ${params.bcl_dir}"
-}
-
-// Check if the BCL output directory exists and set variable
-def bcl_out_dir = params.fastqs_dir ? file(params.fastqs_dir) : null
-if (bcl_out_dir && !bcl_out_dir.exists()) {
-    exit 1, "Fastqs directory not found: ${params.fastqs_dir}"
-}
 
 // Infer lane numbers by looking for L00N directories under
 // Data/Intensities/BaseCalls in the run directory.
@@ -126,7 +105,7 @@ def inferLanes(bclDirFile) {
     }
 
     return laneDirs
-        .collect { (it.name =~ /(?i)L0*(\d+)/)[0][1].toInteger() }
+        .collect { it -> (it.name =~ /(?i)L0*(\d+)/)[0][1].toInteger() }
         .sort()
 }
 
@@ -145,30 +124,16 @@ def inferLanesFromFastqsDir(fastqsDirFile) {
     }
 
     return laneDirs
-        .collect { (it.name =~ /(?i)lane(\d+)/)[0][1].toInteger() }
+        .collect { it -> (it.name =~ /(?i)lane(\d+)/)[0][1].toInteger() }
         .sort()
 }
 
-def project_dirs_in = params.project_dirs ? file(params.project_dirs) : null
-if (project_dirs_in && !project_dirs_in.isDirectory()) {
-    exit 1, "Project directories path not found: ${params.project_dirs}"
+// Parse a BCL Convert FASTQ filename into (project, sample, read, fastq_path)
+def parseFastq(f, pattern) {
+  def m = (f.name =~ pattern)
+  if (!m) error "Cannot parse FASTQ filename: ${f.name}"
+  tuple(m[0][1], m[0][2], f)
 }
-
-def lanes_list = []
-if (project_dirs_in) {
-    // Lanes are not used; FASTQ filenames carry the lane
-} else if (!params.lanes) {
-    lanes_list = bcl_in_dir ? inferLanes(bcl_in_dir) : inferLanesFromFastqsDir(bcl_out_dir)
-    log.info "--lanes not set to a specific list; inferred lanes: ${lanes_list.join(', ')}"
-} else {
-  lanes_list = params.lanes.toString().tokenize(',').collect { it.trim().toInteger() }
-}
-
-log.info "BCL directory        : ${params.bcl_dir ?: '(none)'}"
-log.info "Fastqs directory     : ${params.fastqs_dir ?: '(none)'}"
-log.info "Sample sheet         : ${params.samplesheet ?: '(none)'}"
-log.info "Project directories  : ${params.project_dirs ?: '(none)'}"
-log.info "Lanes to run         : ${lanes_list ? lanes_list.join(', ') : '(n/a)'}"
 
 process BCL_CONVERT {
   tag "lane${lane}"
@@ -182,6 +147,7 @@ process BCL_CONVERT {
   path("lane${lane}")
 
   script:
+  // Use samplesheet path if provided, otherwise do nothing and rely on default behavior
   def samplesheet_arg = samplesheet ? "--sample-sheet ${samplesheet}" : ""
   """
   bcl-convert \\
@@ -209,20 +175,6 @@ process MULTIQC_BCL_CONVERT {
   """
 }
 
-process MULTIQC_FASTQC {
-
-  input:
-  tuple val(project), path(fastqc, arity: '1..*')
-
-  output:
-  tuple val(project), path("multiqc_report.html")
-
-  script:
-  """
-  multiqc --filename multiqc_report.html .
-  """
-}
-
 process CONCATENATE {
   tag "${project}/${sample}_${read}"
 
@@ -243,7 +195,7 @@ process RENAME_SINGLE {
   executor "local"
 
   input:
-  tuple val(project), val(sample), val(read), path(fastq)
+  tuple val(project), val(sample), val(read), path(fastq, stageAs: 'renamed/*')
 
   output:
   tuple val(project), val(sample), val(read), path("${sample}_${read}.fastq.gz")
@@ -254,117 +206,216 @@ process RENAME_SINGLE {
   """
 }
 
-process FASTQC {
+// Rename an original Sequali report and its embedded FASTQ filename to ${sample}_${read}
+process RENAME_SEQUALI {
   tag "${project}/${sample}_${read}"
+  executor "local"
 
   input:
-  tuple val(project), val(sample), val(read), path(fastqs)
+  tuple val(project), val(sample), val(read), path(sequali_json, stageAs: 'original/*')
 
   output:
-  tuple val(project), path("*_fastqc.zip")
+  tuple val(project), val(sample), val(read), path("${sample}_${read}.fastq.gz.json")
 
   script:
   """
-  fastqc --threads ${task.cpus} ${fastqs}
+  python3 -c 'import json, sys; data = json.load(sys.stdin); data["meta"]["filename"] = sys.argv[1]; json.dump(data, sys.stdout)' \
+    "${sample}_${read}.fastq.gz" < "${sequali_json}" > "${sample}_${read}.fastq.gz.json"
   """
 }
 
-// process UNDETERMINED_MATCHES {
-//   tag "lane${lane}"
-
-//   input:
-//   path(directory)
-
-//   script:
-//   """
-//   ${directory}/Reports/Top_Unknown_Barcodes.csv 
-
-//   """
-// }
-
-// Parse a BCL Convert FASTQ filename into (project, sample, read, fastq_path)
-def parseFastq(f, project, pattern) {
-  def m = (f.name =~ pattern)
-  if (!m) error "Cannot parse FASTQ filename: ${f.name}"
-  tuple(project, m[0][1], m[0][2], f)
-}
-
 workflow {
+
   main:
 
-  if (project_dirs_in) {
+  if (params.help) {
+      helpMessage()
+      exit 0
+  }
+  
+  if (!params.bcl_dir && !params.fastqs_dir && !params.project_dirs) {
+      log.error "Missing required parameter: --bcl_dir, --fastqs_dir, or --project_dirs"
+      helpMessage()
+      exit 1
+  }
+  
+  if ([params.bcl_dir, params.fastqs_dir, params.project_dirs].count { it -> it } > 1) {
+      log.error "--bcl_dir, --fastqs_dir and --project_dirs are mutually exclusive"
+      helpMessage()
+      exit 1
+  }
+  
+  def lanes_list = []
+  if (params.project_dirs) {
+    // Lanes are not used; FASTQ filenames carry the lane
+  } else if (!params.lanes) {
+      lanes_list = params.bcl_dir 
+        ? inferLanes(file(params.bcl_dir, checkIfExists: true)) 
+        : inferLanesFromFastqsDir(file(params.fastqs_dir, checkIfExists: true))
+      log.info "--lanes not set to a specific list; inferred lanes: ${lanes_list.join(', ')}"
+  } else {
+    lanes_list = params.lanes.toString().tokenize(',').collect { it -> it.trim().toInteger() }
+  }
+
+  log.info "BCL directory        : ${params.bcl_dir ?: '(none)'}"
+  log.info "Fastqs directory     : ${params.fastqs_dir ?: '(none)'}"
+  log.info "Project metadata     : ${params.proj_info ?: '(none)'}"
+  log.info "Sample sheet         : ${params.samplesheet ?: '(none)'}"
+  log.info "Project directories  : ${params.project_dirs ?: '(none)'}"
+  log.info "Lanes to run         : ${lanes_list ? lanes_list.join(', ') : '(n/a)'}"
+
+  // Parse proj_info CSV when provided
+  projects_ch = channel.empty()
+  if (params.proj_info) {
+    proj_info_ch = channel
+      .fromPath(params.proj_info)
+      .splitCsv(header: true)
+
+    projects_ch = proj_info_ch
+      .map { row ->
+        if (!row.containsKey('Sample_Project') || !row.containsKey('Preexisting_Paths')) {
+          error "Project metadata file must contain columns: Sample_Project, Preexisting_Paths"
+        }
+        def project = row.Sample_Project?.toString()?.trim()
+        def preexisting = row.Preexisting_Paths?.toString()?.trim()
+        tuple(project, preexisting)
+      }
+      .filter { project, _preexisting_paths -> project }
+  }
+
+  // Type of sequence data input
+  if (params.project_dirs) {
     // Single directory of project directories; all lanes already side by side
-    bcl_out_dir_ch = Channel.of(project_dirs_in)
-  } else if (bcl_out_dir) {
+    bcl_out_dir_ch = channel.of(file(params.project_dirs, checkIfExists: true))
+  } else if (params.fastqs_dir) {
     // Reuse pre-existing BCL Convert output instead of running bcl-convert
-    bcl_out_dir_ch = Channel.fromList(lanes_list)
-      .map { lane -> file("${bcl_out_dir}/lane${lane}") }
-  } else if (bcl_in_dir) {
+    bcl_out_dir_ch = channel.fromList(lanes_list)
+      .map { lane -> file("${params.fastqs_dir}/lane${lane}", checkIfExists: true) }
+  } else if (params.bcl_dir) {
     // Run BCL Convert for each lane
-    lane_ch = Channel.fromList(lanes_list)
-    bcl_in_dir_ch = Channel.value(bcl_in_dir)
-    samplesheet_ch = params.samplesheet ? Channel.value(file(params.samplesheet)) : Channel.value([])
+    lane_ch = channel.fromList(lanes_list)
+    bcl_in_dir_ch = channel.value(file(params.bcl_dir, checkIfExists: true))
+    samplesheet_ch = params.samplesheet ? channel.value(file(params.samplesheet)) : channel.value([])
     BCL_CONVERT(lane_ch, bcl_in_dir_ch, samplesheet_ch)
     bcl_out_dir_ch = BCL_CONVERT.out
   }
 
+  // TODO: Modify this to run only when BCL Convert has been executed and output is available
   // MULTIQC_BCL_CONVERT(bcl_out_dir_ch.collect())
 
-  // Get project, sample, read, and fastq path from each FASTQ file
-  def bcl_out_pattern = ~/^(.+)_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/
+  // Get project, sample, read, and fastq path from each FASTQ file in the BCL output directories
   reads_ch = bcl_out_dir_ch
-    .flatMap { lane_dir ->
-      lane_dir.toFile().listFiles().findAll { it.isDirectory() }.collectMany { project_dir ->
-        project_dir.listFiles()
-          .findAll { it.name.endsWith(".fastq.gz") }
-          .collect { f -> parseFastq(file(f.toString()), project_dir.name, bcl_out_pattern) }
+    .flatMap { dir -> files("${dir}/*", type: "dir")
+      .collectMany { proj_dir -> files("${proj_dir}/*.fastq.gz") 
+        .collect { fastq -> [proj_dir.name] + 
+          parseFastq(fastq, ~/^(.+)_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/) }
       }
     }
 
-  // Group by project + sample + read
-  grouped_ch = reads_ch
+  // Group reads into pairs for Sequali analysis
+  pairs_ch = reads_ch
+    .map { project, sample, read, fq ->
+      def pair_id = fq.name.replaceFirst(/_[RI]\d+_(\d+)\.fastq\.gz$/, '_$1.fastq.gz')
+      tuple(project, sample, pair_id, read, fq)
+    }
     .groupTuple(by: [0, 1, 2])
-    .map { project, sample, read, files -> tuple(project, sample, read, files.sort { it.name }) }
-    .branch { project, sample, read, files ->
-      single: files.size() == 1
-        return tuple(project, sample, read, files[0])
-      multi: true
-        return tuple(project, sample, read, files)
+    .map { project, sample, pair_id, reads, fqs ->
+      def sorted = [reads, fqs].transpose().sort { pair -> pair[0] }
+      tuple(project, sample, pair_id, sorted.collect { pair -> pair[1] })
     }
 
-  // Rename singleton files locally; concatenate samples spanning multiple lanes
-  RENAME_SINGLE(grouped_ch.single)
+  // Run Sequali on the original per-lane FASTQ pairs
+  SEQUALI(pairs_ch)
+  MULTIQC(SEQUALI.out
+    .map { project, _sample, _pair_id, json -> tuple(project, json) }
+    .groupTuple(by: [0])
+  )
+
+  // Get preexisting FASTQs from project metadata paths, if provided for a project ID.
+  preexisting_reads_ch = projects_ch
+    .filter { _project_id, preexisting_paths -> preexisting_paths }
+    .flatMap { project_id, preexisting_paths ->
+      preexisting_paths
+        .split(':')
+        .collect { it -> it.trim() }
+        .findAll { it -> it }
+        .collect { dir -> tuple(project_id, dir) }
+    }
+    .flatMap { proj_id, dir -> files("${dir}/*.fastq.gz")
+      .collect { fq -> [proj_id] +
+        parseFastq(fq, ~/^(.+)_([RI]\d+)\.fastq\.gz$/)
+      }
+    }
+
+  // Merge newly generated per-lane reads with any preexisting reads for matching projects.
+  // Group by project, sample and read for concatenation.
+  grouped_ch = reads_ch.map { it -> ["new"] + it }
+    .mix(preexisting_reads_ch.map { it -> ["old"] + it } )
+    .groupTuple(by: [1, 2, 3])
+    .branch { kind, project, sample, read, fqs ->
+      single_new: fqs.size() == 1 && kind[0] == "new"
+        return tuple(project, sample, read, fqs[0])
+      single_old: fqs.size() == 1 && kind[0] == "old"
+        return tuple(project, sample, read, fqs[0])
+      multi: fqs.size() > 1
+        return tuple(project, sample, read, fqs)
+    }
+
+  // Stage singleton files locally for publishing.
+  // TODO: Implement different staging of old singletons to avoid renaming when not necessary
+  // Can maybe just mix with output of rename_single 
+  RENAME_SINGLE(grouped_ch.single_new.mix(grouped_ch.single_old))
+
+  // Concatenate reads spanning multiple lanes or existing inputs.
   CONCATENATE(grouped_ch.multi)
-  
-  concatenated_ch = RENAME_SINGLE.out.mix(CONCATENATE.out)
 
-  fastqc_reports_ch = FASTQC(concatenated_ch)
+  // Merge single and concatendated multi fastqs back together 
+  final_reads_ch = RENAME_SINGLE.out.mix(CONCATENATE.out)
 
-  project_fastqc_reports_ch = fastqc_reports_ch.groupTuple(by: [0])
+  // Group pairs of reads together to run through Sequali
+  final_pairs_ch = final_reads_ch
+    .groupTuple(by: [1])
+    .map { projects, sample, reads, fqs ->
+      def unique_projects = projects.unique()
+      if (unique_projects.size() != 1) {
+        error "Sample ${sample} belongs to multiple projects: ${unique_projects.join(', ')}"
+      }
+      def sorted = [reads, fqs].transpose().sort { pair -> pair[0] }
+      tuple(unique_projects[0], sample, sorted.collect { pair -> pair[0] }, sorted.collect { pair -> pair[1] })
+    }
 
-  multiqc_fastqc_report_ch = MULTIQC_FASTQC(project_fastqc_reports_ch)
+  // Sequali on the merged FASTQ files containing all of the final output reads
+  // TODO: Come up with way to avoid reanalyzing samples that haven't changed
+  // Use RENAME_SEQUALI 
+  SEQUALI_FINAL(final_pairs_ch)
+
+  // Final MultiQC report over all concatenated sequali outputs
+  MULTIQC_FINAL(SEQUALI_FINAL.out
+    .map { project, _sample, _pair_id, json -> tuple(project, json) }
+    .groupTuple(by: [0])
+  )
 
   publish:
-  concatenated_fastqs = concatenated_ch
-  // multiqc_report_bcl_convert      = MULTIQC_BCL_CONVERT.out
-  multiqc_report_fastqc           = MULTIQC_FASTQC.out  
-
+  concatenated_fastqs = final_reads_ch
+  multiqc_report_lane  = MULTIQC.out
+  multiqc_report_final    = MULTIQC_FINAL.out
 }
-
 
 output {
   concatenated_fastqs {
-    path { project, sample, read, fastq -> "${params.outdir}/${project}/fastq" }
+    path { project, _sample, _reads, _fqs -> "${project}/fastq" }
   }
 
-  // TODO: Also output concatenated BCL Convert reports
-  // multiqc_report_bcl_convert {
-  //   // path { report -> "${params.outdir}/bcl_convert" }
-  //   path { "bcl_convert"}
-  // }
+  multiqc_report_lane {
+    mode 'copy'
+    path { project, report ->
+      report >> "${project}/lane_multiqc_report.html"
+    }
+  }
 
-  multiqc_report_fastqc {
-    path { project, report -> "${params.outdir}/${project}" }
+  multiqc_report_final {
+    mode 'copy'
+    path { project, _report -> "${project}" }
   }
 }
 
