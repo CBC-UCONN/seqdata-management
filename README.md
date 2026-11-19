@@ -16,7 +16,7 @@ Choose exactly one input mode:
 - `-p <project_dirs>`: process one directory containing a subdirectory per project, with per-lane FASTQ files directly inside each project directory. Lane selection is not used in this mode.
 
 Can also include a project info csv file for merging on previous data
-- `-n <path>`: 
+- `-i <path>`: 
 
 Examples:
 
