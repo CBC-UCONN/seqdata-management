@@ -11,9 +11,9 @@ prog=${0##*/}
 
 usage() {
     cat >&2 <<EOF
-Usage: $prog [-b bcl_dir] [-f fastqs_dir] [-p project_dirs] [-l lanes] [-s samplesheet]
+Usage: $prog {-b bcl_dir | -f fastqs_dir | -p project_dirs} [-l lanes] [-s samplesheet] [-i proj_info]
 
-Options:
+Options (exactly one input option is required):
   -b bcl_dir      BCL input directory
   -f fastqs_dir   FASTQ input directory (lane<N> subdirectories)
   -p project_dirs directory of project subdirectories with per-lane FASTQs
@@ -48,12 +48,22 @@ while getopts ':hb:f:p:l:s:i:' opt; do
 done
 shift $((OPTIND - 1))
 
-if [ "$#" -ne 2 ]; then
-    printf '%s: expected exactly 2 arguments (work_dir outdir), got %d\n' "$prog" "$#" >&2
+if [ "$#" -ne 0 ]; then
+    printf '%s: unexpected positional arguments: %s\n' "$prog" "$*" >&2
     usage; exit 2
 fi
 
-# Build optional Nextflow args in the positional parameters
+input_count=0
+[ -n "$BCL_DIR" ] && input_count=$((input_count + 1))
+[ -n "$FASTQS_DIR" ] && input_count=$((input_count + 1))
+[ -n "$PROJECT_DIRS" ] && input_count=$((input_count + 1))
+
+if [ "$input_count" -ne 1 ]; then
+    printf '%s: exactly one of -b, -f, or -p is required\n' "$prog" >&2
+    usage; exit 2
+fi
+
+# Build Nextflow arguments in the positional parameters
 set --
 if [ -n "$BCL_DIR" ];     then set -- "$@" --bcl_dir "$BCL_DIR"; fi
 if [ -n "$FASTQS_DIR" ];  then set -- "$@" --fastqs_dir "$FASTQS_DIR"; fi
