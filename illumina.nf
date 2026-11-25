@@ -326,10 +326,6 @@ workflow {
 
   // Run Sequali on the original per-lane FASTQ pairs
   SEQUALI(pairs_ch)
-  MULTIQC(SEQUALI.out
-    .map { project, _sample, _pair_id, json -> tuple(project, json) }
-    .groupTuple(by: [0])
-  )
 
   // Get preexisting FASTQs from project metadata paths, if provided for a project ID.
   preexisting_reads_ch = projects_ch
@@ -368,6 +364,18 @@ workflow {
 
   // Concatenate reads spanning multiple lanes or existing inputs.
   CONCATENATE(grouped_ch.multi)
+
+  concatenated_projects_ch = CONCATENATE.out
+    .map { project, _sample, _read, _fastq -> project }
+    .unique()
+    .map { project -> tuple(project, true) }
+
+  MULTIQC(SEQUALI.out
+    .map { project, _sample, _pair_id, json -> tuple(project, json) }
+    .groupTuple(by: [0])
+    .join(concatenated_projects_ch)
+    .map { project, json, _concatenated -> tuple(project, json) }
+  )
 
   // Merge single and concatendated multi fastqs back together 
   final_reads_ch = RENAME_SINGLE.out.mix(CONCATENATE.out)
