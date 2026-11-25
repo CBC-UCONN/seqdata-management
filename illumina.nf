@@ -403,6 +403,7 @@ workflow {
 
 output {
   concatenated_fastqs {
+    mode 'copy'
     path { project, _sample, _reads, _fqs -> "${project}/fastq" }
   }
 

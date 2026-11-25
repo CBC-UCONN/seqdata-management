@@ -11,11 +11,7 @@ prog=${0##*/}
 
 usage() {
     cat >&2 <<EOF
-Usage: $prog [-b bcl_dir] [-f fastqs_dir] [-p project_dirs] [-l lanes] [-s samplesheet] work_dir outdir
-
-Arguments:
-  work_dir        Nextflow work directory
-  outdir          output directory
+Usage: $prog [-b bcl_dir] [-f fastqs_dir] [-p project_dirs] [-l lanes] [-s samplesheet]
 
 Options:
   -b bcl_dir      BCL input directory
@@ -57,9 +53,6 @@ if [ "$#" -ne 2 ]; then
     usage; exit 2
 fi
 
-WORKDIR=$1
-OUTDIR=$2
-
 # Build optional Nextflow args in the positional parameters
 set --
 if [ -n "$BCL_DIR" ];     then set -- "$@" --bcl_dir "$BCL_DIR"; fi
@@ -69,7 +62,8 @@ if [ -n "$LANES" ];       then set -- "$@" --lanes "$LANES"; fi
 if [ -n "$SAMPLESHEET" ]; then set -- "$@" --samplesheet "$SAMPLESHEET"; fi
 if [ -n "$PROJ_INFO" ];   then set -- "$@" --proj_info "$PROJ_INFO"; fi
 
-mkdir -p "$OUTDIR" "$WORKDIR" || exit 1
+umask 0027
+# mkdir -p "$WORKDIR" || exit 1
 
 module load nextflow/25.10.2-ga3f5am || exit 1
 module load apptainer/1.4.4-gcc-11.4.0-znzbvwm || exit 1
@@ -77,6 +71,6 @@ module load apptainer/1.4.4-gcc-11.4.0-znzbvwm || exit 1
 nextflow run illumina.nf \
     -resume \
     -c mantis.config \
-    -work-dir "$WORKDIR" \
-    -output-dir "$OUTDIR" \
+    -work-dir /seqdata/processing/work \
+    -output-dir /seqdata/shared \
     "$@"
