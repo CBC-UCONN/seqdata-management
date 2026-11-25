@@ -7,10 +7,9 @@ reads for SampleA and SampleC exercise merging, and SampleE is existing-only.
 Run from the repository root:
 
 ```bash
-# Generate data due to csv file containing aboslute paths
+# Generate data because the CSV contains absolute paths
 bash tests/test_projects_dir/data/generate_test_data.sh
 sbatch ./run_illumina.sh \
   -p "tests/test_projects_dir/data/new_data" \
-  -i "tests/test_projects_dir/data/project_info.csv" \
-  test/work test/out
+  "tests/test_projects_dir/data/project_info.csv"
 ```

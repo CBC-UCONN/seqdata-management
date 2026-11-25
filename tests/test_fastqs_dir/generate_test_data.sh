@@ -51,5 +51,5 @@ for project in Project1 Project2; do
   done
 done
 
-printf 'Sample_Project,Preexisting_Paths\nProject1,%s/existing/Project1\nProject2,%s/existing/Project2\n' \
+printf 'Project Name,PI Name,PI Email,Other Email,HPC Group Name,merge\nProject1,Jane Smith,jane@example.org,,smithlab,%s/existing/Project1\nProject2,Alex Jones,alex@example.org,,joneslab,%s/existing/Project2\n' \
   "$base_dir" "$base_dir" > "$base_dir/project_info.csv"

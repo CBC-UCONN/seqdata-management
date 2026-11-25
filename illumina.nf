@@ -53,7 +53,7 @@ include { MULTIQC; MULTIQC as MULTIQC_FINAL } from './modules/multiqc.nf'
 params.bcl_dir               = null
 params.fastqs_dir            = null  // reuse pre-existing BCL Convert output instead of running bcl-convert
 params.project_dirs          = null  // directory of <project>/*.fastq.gz containing all lanes, no lane<N> level
-params.proj_info             = null  // CSV with Sample_Project and Preexisting_Paths columns
+params.proj_info             = null  // CSV with project names, contacts and optional merge paths
 params.samplesheet           = null
 params.lanes                 = null  // "<int>[,int]", Infered from bcl_dir/fastqs_dir if null
 params.extra_bclconvert_args = ""     // any extra bcl-convert flags, passed through verbatim
@@ -69,9 +69,11 @@ def helpMessage() {
                           output, containing "lane<N>" subdirectories
       --project_dirs      Path to a directory with one subdirectory per project,
                           each holding per-lane FASTQs (no lane<N> level)
+    Also required:
+      --proj_info         CSV with Project Name, PI Name, PI Email, Other Email,
+                          and HPC Group Name columns; optional merge column
+                          contains colon-separated existing FASTQ directories
     Optional:
-      --proj_info         CSV metadata file with columns:
-                          Sample_Project,Preexisting_Paths
       --samplesheet       Path to a SampleSheet.csv (default: none, --bcl_dir only)
       --lanes             Comma-separated lane numbers, e.g. "1,2,3,4",
                           or "all" to infer from bcl_dir/Data/Intensities/BaseCalls
@@ -224,6 +226,40 @@ process RENAME_SEQUALI {
   """
 }
 
+process PARSE_PROJECT_INFO {
+  executor 'local'
+  cache false
+
+  input:
+  path project_info, stageAs: 'project_info.csv'
+  path naming_script, stageAs: 'outdir-name.py'
+  env 'OUTPUT_DIR'
+
+  output:
+  path 'project_mapping.csv'
+
+  script:
+  """
+  python3 outdir-name.py project_info.csv "\$OUTPUT_DIR" --format csv > project_mapping.csv
+  """
+}
+
+process PROJECT_METADATA {
+  tag "${directory}"
+  executor "local"
+
+  input:
+  tuple val(directory), val(encoded_metadata)
+
+  output:
+  tuple val(directory), path('project_metadata.yml')
+
+  script:
+  """
+  printf '%s' '${encoded_metadata}' | base64 -d > project_metadata.yml
+  """
+}
+
 workflow {
 
   main:
@@ -244,6 +280,21 @@ workflow {
       helpMessage()
       exit 1
   }
+
+  if (!params.proj_info) {
+    error "Missing required parameter: --proj_info"
+  }
+
+  PARSE_PROJECT_INFO(
+    file(params.proj_info, checkIfExists: true),
+    file("${projectDir}/src/outdir-name.py", checkIfExists: true),
+    workflow.outputDir.toString()
+  )
+  project_rows_ch = PARSE_PROJECT_INFO.out.splitCsv(header: true)
+  project_mapping_ch = project_rows_ch
+    .map { row -> tuple(row.project, row.directory, row.metadata) }
+    .collect(flat: false)
+    .map { rows -> rows.collectEntries { row -> [(row[0]): [directory: row[1], metadata: row[2]]] } }
   
   def lanes_list = []
   if (params.project_dirs) {
@@ -259,29 +310,12 @@ workflow {
 
   log.info "BCL directory        : ${params.bcl_dir ?: '(none)'}"
   log.info "Fastqs directory     : ${params.fastqs_dir ?: '(none)'}"
-  log.info "Project metadata     : ${params.proj_info ?: '(none)'}"
+  log.info "Project metadata     : ${params.proj_info}"
   log.info "Sample sheet         : ${params.samplesheet ?: '(none)'}"
   log.info "Project directories  : ${params.project_dirs ?: '(none)'}"
   log.info "Lanes to run         : ${lanes_list ? lanes_list.join(', ') : '(n/a)'}"
 
-  // Parse proj_info CSV when provided
-  projects_ch = channel.empty()
-  if (params.proj_info) {
-    proj_info_ch = channel
-      .fromPath(params.proj_info)
-      .splitCsv(header: true)
-
-    projects_ch = proj_info_ch
-      .map { row ->
-        if (!row.containsKey('Sample_Project') || !row.containsKey('Preexisting_Paths')) {
-          error "Project metadata file must contain columns: Sample_Project, Preexisting_Paths"
-        }
-        def project = row.Sample_Project?.toString()?.trim()
-        def preexisting = row.Preexisting_Paths?.toString()?.trim()
-        tuple(project, preexisting)
-      }
-      .filter { project, _preexisting_paths -> project }
-  }
+  projects_ch = project_rows_ch.map { row -> tuple(row.project, row.merge) }
 
   // Type of sequence data input
   if (params.project_dirs) {
@@ -310,6 +344,13 @@ workflow {
         .collect { fastq -> [proj_dir.name] + 
           parseFastq(fastq, ~/^(.+)_S\d+_L\d+_([RI]\d+)_\d+\.fastq\.gz$/) }
       }
+    }
+    .combine(project_mapping_ch)
+    .map { project, sample, read, fastq, project_mapping ->
+      if (!project_mapping.containsKey(project)) {
+        error "Project '${project}' is missing from --proj_info"
+      }
+      tuple(project, sample, read, fastq)
     }
 
   // Group reads into pairs for Sequali analysis
@@ -380,6 +421,16 @@ workflow {
   // Merge single and concatendated multi fastqs back together 
   final_reads_ch = RENAME_SINGLE.out.mix(CONCATENATE.out)
 
+  PROJECT_METADATA(final_reads_ch
+    .map { project, _sample, _read, _fastq -> project }
+    .unique()
+    .combine(project_mapping_ch)
+    .map { project, project_mapping ->
+      def info = project_mapping[project]
+      tuple(info.directory, info.metadata)
+    }
+  )
+
   // Group pairs of reads together to run through Sequali
   final_pairs_ch = final_reads_ch
     .groupTuple(by: [1])
@@ -404,27 +455,39 @@ workflow {
   )
 
   publish:
-  concatenated_fastqs = final_reads_ch
-  multiqc_report_lane  = MULTIQC.out
-  multiqc_report_final    = MULTIQC_FINAL.out
+  concatenated_fastqs = final_reads_ch.combine(project_mapping_ch).map { project, sample, read, fastq, project_mapping ->
+    tuple(project_mapping[project].directory, sample, read, fastq)
+  }
+  multiqc_report_lane = MULTIQC.out.combine(project_mapping_ch).map { project, report, project_mapping ->
+    tuple(project_mapping[project].directory, report)
+  }
+  multiqc_report_final = MULTIQC_FINAL.out.combine(project_mapping_ch).map { project, report, project_mapping ->
+    tuple(project_mapping[project].directory, report)
+  }
+  project_metadata = PROJECT_METADATA.out
 }
 
 output {
   concatenated_fastqs {
     mode 'copy'
-    path { project, _sample, _reads, _fqs -> "${project}/fastq" }
+    path { directory, _sample, _reads, _fqs -> "${directory}/fastq" }
   }
 
   multiqc_report_lane {
     mode 'copy'
-    path { project, report ->
-      report >> "${project}/lane_multiqc_report.html"
+    path { directory, report ->
+      report >> "${directory}/lane_multiqc_report.html"
     }
   }
 
   multiqc_report_final {
     mode 'copy'
-    path { project, _report -> "${project}" }
+    path { directory, _report -> "${directory}" }
+  }
+
+  project_metadata {
+    mode 'copy'
+    path { directory, _metadata -> "${directory}" }
   }
 }
 
