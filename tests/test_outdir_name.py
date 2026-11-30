@@ -42,10 +42,12 @@ class OutputDirectoryTests(unittest.TestCase):
             {"Project Name": "Project A", "PI Name": "Rachel O'Neill", "PI Email": "a@example.com", "Other Email": "a@example.com:b@example.com", "HPC Group Name": "oneilllab"},
             {"Project Name": "Project B", "PI Name": "Breno Fragomeni", "PI Email": "b@example.com", "Other Email": "", "HPC Group Name": "fragomenilab"},
         ])
-        (self.output / "2026-11-005-other").mkdir()
+        (self.output / "2026-11-020-other").mkdir()
+        (self.output / "2026-11-24-008-other").mkdir()
+        (self.output / "2026-11-25-005-other").mkdir()
         mapping = outdir_name.build_mapping(self.csv_path, self.output)
-        self.assertEqual(mapping["Project A"]["directory"], "2026-11-006-oneill")
-        self.assertEqual(mapping["Project B"]["directory"], "2026-11-007-fragomeni")
+        self.assertEqual(mapping["Project A"]["directory"], "2026-11-25-006-oneill")
+        self.assertEqual(mapping["Project B"]["directory"], "2026-11-25-007-fragomeni")
         metadata = dict(line.split(": ", 1) for line in mapping["Project A"]["metadata"].splitlines())
         self.assertEqual(json.loads(metadata["other_email"]), "a@example.com:b@example.com")
         directory = self.output / mapping["Project A"]["directory"]
@@ -53,7 +55,15 @@ class OutputDirectoryTests(unittest.TestCase):
         (directory / "project_metadata.yml").write_text(mapping["Project A"]["metadata"])
         repeated = outdir_name.build_mapping(self.csv_path, self.output)
         self.assertEqual(repeated["Project A"]["directory"], directory.name)
-        self.assertEqual(repeated["Project B"]["directory"], "2026-11-007-fragomeni")
+        self.assertEqual(repeated["Project B"]["directory"], "2026-11-25-007-fragomeni")
+
+    def test_reuses_legacy_directory(self):
+        self.write_csv([{"Project Name": "Project A", "PI Name": "Jane Doe"}])
+        directory = self.output / "2026-11-005-doe"
+        directory.mkdir()
+        (directory / "project_metadata.yml").write_text('project_name: "Project A"\n')
+        mapping = outdir_name.build_mapping(self.csv_path, self.output)
+        self.assertEqual(mapping["Project A"]["directory"], directory.name)
 
     def test_rejects_duplicate_projects_and_missing_columns(self):
         row = {"Project Name": "Project A", "PI Name": "Jane Doe"}

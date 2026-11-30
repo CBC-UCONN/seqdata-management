@@ -25,8 +25,9 @@ def last_name(full):
 
 
 def build_mapping(csv_path, output_dir):
-    month = date.today().strftime("%Y-%m")
-    pattern = re.compile(rf"^{re.escape(month)}-(\d{{3,}})-.+$")
+    today = date.today()
+    day = today.strftime("%Y-%m-%d")
+    pattern = re.compile(rf"^{re.escape(day)}-(\d{{3,}})-.+$")
     numbers = []
     existing = {}
     if output_dir.exists():
@@ -69,7 +70,7 @@ def build_mapping(csv_path, output_dir):
                 raise ValueError(f"Cannot determine a directory name for PI: {values['pi_name']}")
             directory = existing.get(project)
             if not directory:
-                directory = f"{month}-{next_number:03d}-{surname}"
+                directory = f"{day}-{next_number:03d}-{surname}"
                 next_number += 1
             result[project] = {
                 "directory": directory,
