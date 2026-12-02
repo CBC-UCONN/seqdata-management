@@ -12,16 +12,17 @@ of existing FASTQs to merge for that project, including existing-only projects.
 The former `Sample_Project,Preexisting_Paths` CSV must be updated to this
 format, with paths moved to `merge` and contact columns added.
 
-Each project is published under a directory named `YYYY-MM-NNN-pi-last-name`
-in the Nextflow output directory. Its `project_metadata.yml` contains the five
-contact fields. An existing directory with matching project metadata is reused
-on subsequent runs. Run only one workflow at a time against the same output
+Each project is published under a directory named `YYYY-MM-DD_NN_pi-last-name`
+in the Nextflow output directory. The sequence starts at `01` each day and
+grows beyond two digits if necessary. Its `project_metadata.yml` contains the five
+contact fields. Each run assigns new directories, including for previously processed
+projects. Run only one workflow at a time against the same output
 directory, since concurrent runs can assign the same sequence number.
 Project information is parsed by a local Nextflow process on each run, including
 resumed runs, so that directory assignments reflect the current output directory.
 
 ```bash
-nextflow run illumina.nf --project_dirs /path/to/projects \
+nextflow run main.nf --project_dirs /path/to/projects \
   --proj_info /path/to/project_contacts.csv -output-dir results
 
 sbatch run_illumina.sh -p /path/to/projects /path/to/project_contacts.csv

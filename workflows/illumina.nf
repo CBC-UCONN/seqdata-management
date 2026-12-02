@@ -47,8 +47,9 @@
  */
 
 // include { FASTQC; FASTQC as FASTQC_CONCAT } from './modules/fastqc.nf'
-include { SEQUALI; SEQUALI as SEQUALI_FINAL } from './modules/sequali.nf'
-include { MULTIQC; MULTIQC as MULTIQC_FINAL } from './modules/multiqc.nf'
+include { SEQUALI; SEQUALI as SEQUALI_FINAL } from '../modules/sequali.nf'
+include { MULTIQC; MULTIQC as MULTIQC_FINAL } from '../modules/multiqc.nf'
+include { PYTHON_VENV } from '../modules/python_venv.nf'
 
 params.bcl_dir               = null
 params.fastqs_dir            = null  // reuse pre-existing BCL Convert output instead of running bcl-convert
@@ -234,13 +235,14 @@ process PARSE_PROJECT_INFO {
   path project_info, stageAs: 'project_info.csv'
   path naming_script, stageAs: 'outdir-name.py'
   env 'OUTPUT_DIR'
+  val venv_dir
 
   output:
   path 'project_mapping.csv'
 
   script:
   """
-  python3 outdir-name.py project_info.csv "\$OUTPUT_DIR" --format csv > project_mapping.csv
+  ${venv_dir}/bin/python3 outdir-name.py project_info.csv "\$OUTPUT_DIR" --format csv > project_mapping.csv
   """
 }
 
@@ -260,7 +262,7 @@ process PROJECT_METADATA {
   """
 }
 
-workflow {
+workflow ILLUMINA_WORKFLOW {
 
   main:
 
@@ -285,10 +287,16 @@ workflow {
     error "Missing required parameter: --proj_info"
   }
 
+  PYTHON_VENV(
+    "${projectDir}/.venv".toString(),
+    file("${projectDir}/requirements.txt", checkIfExists: true)
+  )
+
   PARSE_PROJECT_INFO(
     file(params.proj_info, checkIfExists: true),
     file("${projectDir}/src/outdir-name.py", checkIfExists: true),
-    workflow.outputDir.toString()
+    workflow.outputDir.toString(),
+    PYTHON_VENV.out
   )
   project_rows_ch = PARSE_PROJECT_INFO.out.splitCsv(header: true)
   project_mapping_ch = project_rows_ch
@@ -454,7 +462,7 @@ workflow {
     .groupTuple(by: [0])
   )
 
-  publish:
+  emit:
   concatenated_fastqs = final_reads_ch.combine(project_mapping_ch).map { project, sample, read, fastq, project_mapping ->
     tuple(project_mapping[project].directory, sample, read, fastq)
   }
@@ -465,30 +473,6 @@ workflow {
     tuple(project_mapping[project].directory, report)
   }
   project_metadata = PROJECT_METADATA.out
-}
-
-output {
-  concatenated_fastqs {
-    mode 'copy'
-    path { directory, _sample, _reads, _fqs -> "${directory}/fastq" }
-  }
-
-  multiqc_report_lane {
-    mode 'copy'
-    path { directory, report ->
-      report >> "${directory}/lane_multiqc_report.html"
-    }
-  }
-
-  multiqc_report_final {
-    mode 'copy'
-    path { directory, _report -> "${directory}" }
-  }
-
-  project_metadata {
-    mode 'copy'
-    path { directory, _metadata -> "${directory}" }
-  }
 }
 
 

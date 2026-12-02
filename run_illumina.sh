@@ -77,7 +77,7 @@ umask 0027
 module load nextflow/25.10.2-ga3f5am || exit 1
 module load apptainer/1.4.4-gcc-11.4.0-znzbvwm || exit 1
 
-nextflow run illumina.nf \
+nextflow run main.nf \
     -resume \
     -c mantis.config \
     -work-dir /seqdata/processing/work \

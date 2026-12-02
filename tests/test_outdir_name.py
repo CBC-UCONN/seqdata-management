@@ -37,33 +37,49 @@ class OutputDirectoryTests(unittest.TestCase):
             writer.writeheader()
             writer.writerows(rows)
 
-    def test_names_metadata_and_existing_reuse(self):
+    def test_names_metadata_and_new_directories_on_repeat(self):
         self.write_csv([
             {"Project Name": "Project A", "PI Name": "Rachel O'Neill", "PI Email": "a@example.com", "Other Email": "a@example.com:b@example.com", "HPC Group Name": "oneilllab"},
-            {"Project Name": "Project B", "PI Name": "Breno Fragomeni", "PI Email": "b@example.com", "Other Email": "", "HPC Group Name": "fragomenilab"},
+            {"Project Name": "Project B", "PI Name": "Jane Milligan-McClellan", "PI Email": "b@example.com", "Other Email": "", "HPC Group Name": "janeslab"},
         ])
         (self.output / "2026-11-020-other").mkdir()
-        (self.output / "2026-11-24-008-other").mkdir()
-        (self.output / "2026-11-25-005-other").mkdir()
+        (self.output / "2026-11-24_20_other").mkdir()
+        (self.output / "2026-11-25_05_other").mkdir()
         mapping = outdir_name.build_mapping(self.csv_path, self.output)
-        self.assertEqual(mapping["Project A"]["directory"], "2026-11-25-006-oneill")
-        self.assertEqual(mapping["Project B"]["directory"], "2026-11-25-007-fragomeni")
+        self.assertEqual(mapping["Project A"]["directory"], "2026-11-25_06_oneill")
+        self.assertEqual(mapping["Project B"]["directory"], "2026-11-25_07_milligan-mcclellan")
         metadata = dict(line.split(": ", 1) for line in mapping["Project A"]["metadata"].splitlines())
         self.assertEqual(json.loads(metadata["other_email"]), "a@example.com:b@example.com")
         directory = self.output / mapping["Project A"]["directory"]
         directory.mkdir()
         (directory / "project_metadata.yml").write_text(mapping["Project A"]["metadata"])
         repeated = outdir_name.build_mapping(self.csv_path, self.output)
-        self.assertEqual(repeated["Project A"]["directory"], directory.name)
-        self.assertEqual(repeated["Project B"]["directory"], "2026-11-25-007-fragomeni")
+        self.assertEqual(repeated["Project A"]["directory"], "2026-11-25_07_oneill")
+        self.assertEqual(repeated["Project B"]["directory"], "2026-11-25_08_milligan-mcclellan")
 
-    def test_reuses_legacy_directory(self):
+    def test_sequence_starts_at_one_each_day(self):
+        self.write_csv([{"Project Name": "Project A", "PI Name": "Jane Doe"}])
+        (self.output / "2026-11-24_99_other").mkdir()
+        mapping = outdir_name.build_mapping(self.csv_path, self.output)
+        self.assertEqual(mapping["Project A"]["directory"], "2026-11-25_01_doe")
+
+    def test_sequence_continues_after_ninety_nine(self):
+        self.write_csv([{"Project Name": "Project A", "PI Name": "Jane Doe"}])
+        (self.output / "2026-11-25_99_other").mkdir()
+        mapping = outdir_name.build_mapping(self.csv_path, self.output)
+        self.assertEqual(mapping["Project A"]["directory"], "2026-11-25_100_doe")
+        (self.output / mapping["Project A"]["directory"]).mkdir()
+        mapping = outdir_name.build_mapping(self.csv_path, self.output)
+        self.assertEqual(mapping["Project A"]["directory"], "2026-11-25_101_doe")
+
+    def test_does_not_read_existing_metadata(self):
         self.write_csv([{"Project Name": "Project A", "PI Name": "Jane Doe"}])
         directory = self.output / "2026-11-005-doe"
         directory.mkdir()
         (directory / "project_metadata.yml").write_text('project_name: "Project A"\n')
-        mapping = outdir_name.build_mapping(self.csv_path, self.output)
-        self.assertEqual(mapping["Project A"]["directory"], directory.name)
+        with patch.object(Path, "read_text", side_effect=PermissionError("metadata is inaccessible")):
+            mapping = outdir_name.build_mapping(self.csv_path, self.output)
+        self.assertEqual(mapping["Project A"]["directory"], "2026-11-25_01_doe")
 
     def test_rejects_duplicate_projects_and_missing_columns(self):
         row = {"Project Name": "Project A", "PI Name": "Jane Doe"}

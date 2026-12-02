@@ -27,9 +27,8 @@ def last_name(full):
 def build_mapping(csv_path, output_dir):
     today = date.today()
     day = today.strftime("%Y-%m-%d")
-    pattern = re.compile(rf"^{re.escape(day)}-(\d{{3,}})-.+$")
+    pattern = re.compile(rf"^{re.escape(day)}_(\d{{2,}})_.+$")
     numbers = []
-    existing = {}
     if output_dir.exists():
         for directory in output_dir.iterdir():
             if not directory.is_dir():
@@ -37,19 +36,6 @@ def build_mapping(csv_path, output_dir):
             match = pattern.match(directory.name)
             if match:
                 numbers.append(int(match.group(1)))
-            metadata = directory / "project_metadata.yml"
-            if metadata.is_file():
-                for line in metadata.read_text(encoding="utf-8").splitlines():
-                    if line.startswith("project_name: "):
-                        value = line.partition(": ")[2]
-                        try:
-                            project = json.loads(value)
-                        except json.JSONDecodeError:
-                            project = value.strip()
-                        if project in existing and existing[project] != directory.name:
-                            raise ValueError(f"Project {project!r} has multiple output directories")
-                        existing[project] = directory.name
-                        break
 
     next_number = max(numbers, default=0) + 1
     result = {}
@@ -68,10 +54,8 @@ def build_mapping(csv_path, output_dir):
             surname = last_name(values["pi_name"])
             if not surname:
                 raise ValueError(f"Cannot determine a directory name for PI: {values['pi_name']}")
-            directory = existing.get(project)
-            if not directory:
-                directory = f"{day}-{next_number:03d}-{surname}"
-                next_number += 1
+            directory = f"{day}_{next_number:02d}_{surname}"
+            next_number += 1
             result[project] = {
                 "directory": directory,
                 "metadata": "".join(f"{key}: {json.dumps(value, ensure_ascii=True)}\n" for key, value in values.items()),

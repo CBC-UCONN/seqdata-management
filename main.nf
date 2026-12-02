@@ -1,38 +1,41 @@
-include { ILLUMINA_WORKFLOW } from './workflows/illumina2.nf'
+include { ILLUMINA_WORKFLOW } from './workflows/illumina.nf'
+
+params.workflow = 'illumina'
 
 workflow {
-  if (!params.outdir)    error "Missing argument: --outdir"
-
   main:
-    switch( params.workflow ) {
-      case "illumina":
-        ILLUMINA_WORKFLOW()
-      break
-
-      // case "ont":
-      //   ONT_WORKFLOW()
-      // break
-
-      default:
-        error """
-        Unknown workflow: ${params.workflow}
-
-        Valid values:
-          illumina
-          ont
-        """
+    if (params.workflow != 'illumina') {
+      error "Unknown workflow: ${params.workflow}. Valid values: illumina"
     }
+    ILLUMINA_WORKFLOW()
 
   publish:
     concatenated_fastqs = ILLUMINA_WORKFLOW.out.concatenated_fastqs
-    multiqc_report = ILLUMINA_WORKFLOW.out.multiqc_report
+    multiqc_report_lane = ILLUMINA_WORKFLOW.out.multiqc_report_lane
+    multiqc_report_final = ILLUMINA_WORKFLOW.out.multiqc_report_final
+    project_metadata = ILLUMINA_WORKFLOW.out.project_metadata
 }
 
 output {
   concatenated_fastqs {
-    path { project_id, sample, fastq -> "${params.outdir}/${project_id}/reads" }
+    mode 'copy'
+    path { directory, _sample, _reads, _fqs -> "${directory}/fastq" }
   }
-  multiqc_report {
-    path { project_id, report, report_data -> "${params.outdir}/${project_id}/qc" }
+
+  multiqc_report_lane {
+    mode 'copy'
+    path { directory, report ->
+      report >> "${directory}/lane_multiqc_report.html"
+    }
+  }
+
+  multiqc_report_final {
+    mode 'copy'
+    path { directory, _report -> "${directory}" }
+  }
+
+  project_metadata {
+    mode 'copy'
+    path { directory, _metadata -> "${directory}" }
   }
 }

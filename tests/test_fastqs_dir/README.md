@@ -9,7 +9,7 @@ Run the pipeline from the repository root:
 
 ```bash
 bash tests/test_fastqs_dir/generate_test_data.sh
-nextflow run illumina.nf --fastqs_dir "$PWD/tests/test_fastqs_dir/fastqs" \
+nextflow run main.nf --fastqs_dir "$PWD/tests/test_fastqs_dir/fastqs" \
   --proj_info "$PWD/tests/test_fastqs_dir/project_info.csv" -output-dir "$PWD/tests/test_fastqs_dir/results"
 ```
 
