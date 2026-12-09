@@ -1,0 +1,8 @@
+Dec-09 12:28:23.979 [main] INFO  com.askimed.nf.test.App - nf-test 0.9.5
+Dec-09 12:28:24.026 [main] INFO  com.askimed.nf.test.App - Arguments: [test]
+Dec-09 12:28:25.732 [main] INFO  com.askimed.nf.test.App - Nextflow Version: 25.10.2
+Dec-09 12:28:25.734 [main] INFO  com.askimed.nf.test.commands.RunTestsCommand - Load config from file /home/FCAM/kcobb/seqdata-management/nf-test.config...
+Dec-09 12:28:27.443 [main] INFO  com.askimed.nf.test.lang.dependencies.DependencyResolver - Loaded 7 files from directory /home/FCAM/kcobb/seqdata-management in 0.887 sec
+Dec-09 12:28:27.444 [main] INFO  com.askimed.nf.test.lang.dependencies.DependencyResolver - Found 0 files containing tests.
+Dec-09 12:28:27.445 [main] DEBUG com.askimed.nf.test.lang.dependencies.DependencyResolver - Found files: []
+Dec-09 12:28:27.449 [main] INFO  com.askimed.nf.test.commands.RunTestsCommand - Found 0 tests to execute.
