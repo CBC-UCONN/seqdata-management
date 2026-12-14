@@ -36,6 +36,18 @@ workflow {
     }
 
     workflow.onComplete = {
+      if (workflow.success && !publishedDirectories.isEmpty()) {
+        def registrationCommand = [
+          'bash',
+          "${projectDir}/src/register_globus_collections.sh",
+          params.globus_tools_bin.toString()
+        ] + publishedDirectories.toList()
+        def registration = new ProcessBuilder(registrationCommand).inheritIO().start()
+        if (registration.waitFor() != 0) {
+          throw new RuntimeException('Globus collection registration failed; completion manifest was not written')
+        }
+      }
+
       if (manifest && workflow.success) {
         def temporary = java.nio.file.Files.createTempFile(manifest.parent, '.output-manifest-', '.tmp')
         java.nio.file.Files.write(temporary, publishedDirectories.collect { directory -> directory.toString() }, java.nio.charset.StandardCharsets.UTF_8)

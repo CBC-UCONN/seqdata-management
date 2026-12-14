@@ -28,14 +28,41 @@ nextflow run main.nf --project_dirs /path/to/projects \
 sbatch run_illumina.sh -p /path/to/projects /path/to/project_contacts.csv
 ```
 
+## Globus collections
+
+The pipeline registers one Globus guest collection for each published project
+directory after all output files have been published. It reuses the unique
+collection returned by `find-collections`; if there is no match, it calls
+`create-collection`. More than one match is treated as an error. The collection
+ID is saved as `globus_collection_id` in that directory's
+`project_metadata.yml`. Collection registration must succeed before the
+completion manifest is written.
+
+Install [CBC-UCONN/globus-wrapper](https://github.com/CBC-UCONN/globus-wrapper)
+under the directory configured by `params.globus_tools_bin` in
+`mantis.config`. Its default is `../globus-wrapper/bin` relative to this
+pipeline project, anchored to the directory containing `main.nf`.
+Install the wrapper with its prefix set to that sibling directory, for example:
+
+```bash
+./install.sh --prefix /path/to/globus-wrapper
+```
+
+Configure the service account's private
+`~/.config/globus-wrapper/config.env` with the production endpoint and mapped
+collection IDs. Set `GLOBUS_DATA_ROOT=/seqdata/shared` (the pipeline's output
+directory) and set `GLOBUS_MAPPED_DATA_ROOT` if its path in the mapped
+collection differs. Follow the wrapper README for config permissions and
+Globus authentication.
+
 To signal successful completion, specify `--output_manifest_dir /path/to/done`
-when invoking Nextflow. The wrapper always uses `/seqdata/processing/done`.
-The directory must already exist. The manifest is named after the input directory
-with a `.done` suffix (for example, `run123.done` for `/data/run123/`). It is
-created after successful workflow completion and publishing, and contains one
-absolute output project directory per line. The manifest must not already exist
-before the run; remove an old manifest before reprocessing the same input name.
-No manifest is created for a failed run.
+when invoking Nextflow. The directory must already exist. The launcher writes
+to `/seqdata/processing/processed`. The manifest is named after the input
+directory with a `.done` suffix (for example, `run123.done` for
+`/data/run123/`). It contains one absolute output project directory per line.
+The manifest must not already exist before the run; remove an old manifest
+before reprocessing the same input name. No manifest is created for a failed
+workflow or failed Globus registration.
 
 
 # TODO
