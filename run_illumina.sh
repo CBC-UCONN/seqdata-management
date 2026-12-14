@@ -81,5 +81,6 @@ nextflow run main.nf \
     -resume \
     -c mantis.config \
     -work-dir /seqdata/processing/work \
-    -output-dir /seqdata/processing/processed \
+    -output-dir /seqdata/shared \
+    --output_manifest_dir /seqdata/processing/processed \
     "$@"

@@ -28,6 +28,15 @@ nextflow run main.nf --project_dirs /path/to/projects \
 sbatch run_illumina.sh -p /path/to/projects /path/to/project_contacts.csv
 ```
 
+To signal successful completion, specify `--output_manifest_dir /path/to/done`
+when invoking Nextflow. The wrapper always uses `/seqdata/processing/done`.
+The directory must already exist. The manifest is named after the input directory
+with a `.done` suffix (for example, `run123.done` for `/data/run123/`). It is
+created after successful workflow completion and publishing, and contains one
+absolute output project directory per line. The manifest must not already exist
+before the run; remove an old manifest before reprocessing the same input name.
+No manifest is created for a failed run.
+
 
 # TODO
 - Move instead of copy to outdir
