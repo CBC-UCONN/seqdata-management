@@ -84,6 +84,8 @@ def helpMessage() {
                           Extra arguments passed through to bcl-convert as-is
                           (--bcl_dir only)
       -output-dir         Output directory (default: 'results')
+      --output_manifest_dir
+              Existing directory for the completion manifest
     """.stripIndent()
 }
 
