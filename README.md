@@ -36,7 +36,7 @@ collection returned by `find-collections`; if there is no match, it calls
 `create-collection`. More than one match is treated as an error. The collection
 ID is saved as `globus_collection_id` in that directory's
 `project_metadata.yml`. Collection registration must succeed before the
-completion manifest is written.
+completion markers are written.
 
 Install [CBC-UCONN/globus-wrapper](https://github.com/CBC-UCONN/globus-wrapper)
 under the directory configured by `params.globus_tools_bin` in
@@ -55,14 +55,15 @@ directory) and set `GLOBUS_MAPPED_DATA_ROOT` if its path in the mapped
 collection differs. Follow the wrapper README for config permissions and
 Globus authentication.
 
-To signal successful completion, specify `--output_manifest_dir /path/to/done`
+To signal successful completion, specify `--output_manifest_dir /path/to/processed`
 when invoking Nextflow. The directory must already exist. The launcher writes
-to `/seqdata/processing/processed`. The manifest is named after the input
-directory with a `.done` suffix (for example, `run123.done` for
-`/data/run123/`). It contains one absolute output project directory per line.
-The manifest must not already exist before the run; remove an old manifest
-before reprocessing the same input name. No manifest is created for a failed
-workflow or failed Globus registration.
+to `/seqdata/processing/processed`. After all outputs are published and
+Globus registration succeeds, the pipeline creates one marker per output
+project directory, named `<project-directory>.processed`. Each marker contains
+the absolute path to its output project directory, followed by a newline.
+Existing markers cause completion signaling to fail; remove them before
+reprocessing those projects. No markers are created for a failed workflow or
+failed Globus registration.
 
 
 # TODO

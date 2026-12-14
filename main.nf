@@ -6,23 +6,11 @@ params.output_manifest_dir = null
 workflow {
   main:
     def publishedDirectories = java.util.Collections.synchronizedSet(new java.util.TreeSet())
-    def manifest = null
+    def processedMarkerDirectory = null
     if (params.output_manifest_dir && !params.help) {
-      def inputs = [params.bcl_dir, params.fastqs_dir, params.project_dirs].findAll { input -> input }
-      if (inputs.size() != 1) {
-        error 'Exactly one input directory is required to name the completion manifest'
-      }
-      def inputDirectory = file(inputs[0]).toAbsolutePath().normalize()
-      if (!inputDirectory.fileName) {
-        error "Input directory must have a basename: ${inputDirectory}"
-      }
-      def manifestDirectory = file(params.output_manifest_dir).toAbsolutePath().normalize()
-      manifest = manifestDirectory.resolve("${inputDirectory.fileName}.done")
-      if (java.nio.file.Files.exists(manifest)) {
-        error "Output manifest already exists: ${manifest}"
-      }
-      if (!java.nio.file.Files.isDirectory(manifest.parent)) {
-        error "Output manifest parent directory does not exist: ${manifest.parent}"
+      processedMarkerDirectory = file(params.output_manifest_dir).toAbsolutePath().normalize()
+      if (!java.nio.file.Files.isDirectory(processedMarkerDirectory)) {
+        error "Processed-marker directory does not exist: ${processedMarkerDirectory}"
       }
     }
     if (params.workflow != 'illumina') {
@@ -48,10 +36,26 @@ workflow {
         }
       }
 
-      if (manifest && workflow.success) {
-        def temporary = java.nio.file.Files.createTempFile(manifest.parent, '.output-manifest-', '.tmp')
-        java.nio.file.Files.write(temporary, publishedDirectories.collect { directory -> directory.toString() }, java.nio.charset.StandardCharsets.UTF_8)
-        java.nio.file.Files.move(temporary, manifest, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+      if (processedMarkerDirectory && workflow.success && !publishedDirectories.isEmpty()) {
+        def markerPaths = publishedDirectories.collect { directory ->
+          def projectDirectory = java.nio.file.Paths.get(directory)
+          processedMarkerDirectory.resolve("${projectDirectory.fileName}.processed")
+        }
+        def existingMarkers = markerPaths.findAll { marker -> java.nio.file.Files.exists(marker) }
+        if (!existingMarkers.isEmpty()) {
+          throw new RuntimeException("Processed markers already exist: ${existingMarkers.join(', ')}")
+        }
+
+        def temporaryMarkers = []
+        publishedDirectories.each { directory ->
+          def temporary = java.nio.file.Files.createTempFile(processedMarkerDirectory, '.processed-', '.tmp')
+          java.nio.file.Files.write(temporary, "${directory}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+          temporaryMarkers << temporary
+        }
+        [temporaryMarkers, markerPaths].transpose().each { temporary, marker ->
+          java.nio.file.Files.move(temporary, marker, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        }
+        temporaryMarkers.each { temporary -> java.nio.file.Files.deleteIfExists(temporary) }
       }
     }
 
