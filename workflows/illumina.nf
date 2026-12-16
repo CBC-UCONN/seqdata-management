@@ -297,15 +297,6 @@ workflow ILLUMINA_WORKFLOW {
   // Run Kraken2 on the per-lane read pairs
   KRAKEN2(pairs_ch, channel.value(file(params.kraken2_db, checkIfExists: true)))
 
-  // Run multiqc with per lane QC outputs
-  MULTIQC(SEQUALI.out
-    .map { project, _sample, _pair_id, json -> tuple(project, json) }
-    .mix(KRAKEN2.out.map { project, _sample, report -> tuple(project, report) })
-    .groupTuple(by: [0])
-    .join(concatenated_projects_ch)
-    .map { project, json, _concatenated -> tuple(project, json) }
-  )
-
   // Stage singleton files locally for publishing.
   // TODO: Implement different staging of old singletons to avoid renaming when not necessary
   // Can maybe just mix with output of rename_single 
@@ -355,6 +346,15 @@ workflow ILLUMINA_WORKFLOW {
     .map { project, _sample, _read, _fastq -> project }
     .unique()
     .map { project -> tuple(project, true) }
+
+  // Run multiqc with per lane QC outputs
+  MULTIQC(SEQUALI.out
+    .map { project, _sample, _pair_id, json -> tuple(project, json) }
+    .mix(KRAKEN2.out.map { project, _sample, report -> tuple(project, report) })
+    .groupTuple(by: [0])
+    .join(concatenated_projects_ch)
+    .map { project, json, _concatenated -> tuple(project, json) }
+  )
 
   // Merge single and concatendated multi fastq channels back together 
   final_reads_ch = RENAME_SINGLE.out.mix(CONCATENATE.out)
