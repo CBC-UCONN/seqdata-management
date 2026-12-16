@@ -13,7 +13,7 @@ process SEQUALI_SCORE {
   """
   python3 -c '
 import json, sys
-counts = json.load(open(sys.argv[1]))["per_sequence_quality_scores"]
+counts = json.load(open(sys.argv[1]))["per_sequence_quality_scores"]["average_quality_counts"]
 reads = sum(counts)
 mean = sum(i * c for i, c in enumerate(counts)) / reads if reads else 0
 print(reads * mean)
