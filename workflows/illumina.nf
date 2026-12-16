@@ -52,6 +52,8 @@ include { MULTIQC; MULTIQC as MULTIQC_FINAL } from '../modules/multiqc.nf'
 include { PYTHON_VENV } from '../modules/python_venv.nf'
 include { KRAKEN2; KRAKENTOOLS } from '../modules/kraken2.nf'
 include { FQ_LINT } from '../modules/fq_lint.nf'
+include { PISAD } from '../modules/pisad.nf'
+include { SEQUALI_SCORE } from '../modules/sequali_score.nf'
 include { BCL_CONVERT } from '../modules/bcl_convert.nf'
 include { CONCATENATE } from '../modules/concatenate.nf'
 include { RENAME_SINGLE } from '../modules/rename_single.nf'
@@ -311,6 +313,44 @@ workflow ILLUMINA_WORKFLOW {
 
   // Concatenate reads spanning multiple lanes or existing inputs.
   CONCATENATE(grouped_ch.multi)
+
+  // Score each FASTQ by its lane pair's Sequali report, and preexisting FASTQs by a qc/ report next to them if present
+  lane_scores_ch = SEQUALI.out
+    .join(pairs_ch, by: [0, 1, 2])
+    .map { _project, _sample, _pair_id, json, fqs ->
+      tuple(fqs.collect { fq -> fq.toString() }, json)
+    }
+
+  // Look in <dir>/qc and the sibling of <dir> (when <dir> is a previous output's fastq/ directory)
+  existing_scores_ch = preexisting_reads_ch
+    .flatMap { _project, _sample, _read, fq ->
+      def json = [fq.getParent().resolve('qc'), fq.getParent().resolveSibling('qc')]
+        .collect { qc -> qc.resolve("${fq.name}.json") }
+        .find { candidate -> java.nio.file.Files.exists(candidate) }
+      json ? [tuple([fq.toString()], json)] : []
+    }
+
+  SEQUALI_SCORE(lane_scores_ch.mix(existing_scores_ch))
+  fastq_scores_ch = SEQUALI_SCORE.out
+    .map { keys, score -> keys.collectEntries { key -> [(key): score.trim().toDouble()] } }
+    .collect()
+    .map { maps -> maps.inject([:]) { acc, m -> acc + m } }
+
+  // For each concatenation group, PISAD compares the highest scoring R1 against the remaining R1s
+  pisad_ch = grouped_ch.multi
+    .filter { _project, _sample, read, _fqs -> read == 'R1' }
+    .combine(fastq_scores_ch)
+    .flatMap { project, sample, read, fqs, scores ->
+      def scored = fqs.findAll { fq -> scores.containsKey(fq.toString()) }
+      if (!scored) return []
+      def target = scored.max { fq -> scores[fq.toString()] }
+      [tuple(project, sample, read, target, fqs.findAll { fq -> fq != target })]
+    }
+  PISAD(pisad_ch)
+  PISAD.out.view { project, sample, _read, report ->
+    "pisad [${project}/${sample}]:\n${report.text.trim()}"
+  }
+
   concatenated_projects_ch = CONCATENATE.out
     .map { project, _sample, _read, _fastq -> project }
     .unique()
@@ -392,6 +432,12 @@ workflow ILLUMINA_WORKFLOW {
     tuple(project_mapping[project].directory, report)
   }
   project_metadata = PROJECT_METADATA.out
+  sequali_reports = SEQUALI_FINAL.out.combine(project_mapping_ch).map { project, _sample, _pair_id, json, project_mapping ->
+    tuple(project_mapping[project].directory, json)
+  }
+  pisad_reports = PISAD.out.combine(project_mapping_ch).map { project, _sample, _read, report, project_mapping ->
+    tuple(project_mapping[project].directory, report)
+  }
 }
 
 

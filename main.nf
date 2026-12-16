@@ -71,6 +71,8 @@ workflow {
     multiqc_report_lane = ILLUMINA_WORKFLOW.out.multiqc_report_lane
     multiqc_report_final = ILLUMINA_WORKFLOW.out.multiqc_report_final
     project_metadata = manifest_metadata
+    sequali_reports = ILLUMINA_WORKFLOW.out.sequali_reports
+    pisad_reports = ILLUMINA_WORKFLOW.out.pisad_reports
 }
 
 output {
@@ -94,5 +96,15 @@ output {
   project_metadata {
     mode 'copy'
     path { directory, _metadata -> "${directory}" }
+  }
+
+  sequali_reports {
+    mode 'copy'
+    path { directory, _json -> "${directory}/qc" }
+  }
+
+  pisad_reports {
+    mode 'copy'
+    path { directory, _report -> "${directory}/qc" }
   }
 }
