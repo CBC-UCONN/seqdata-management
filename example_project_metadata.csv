@@ -1,0 +1,3 @@
+Project Name,PI Name,PI Email,Other Email,HPC Group Name,Internal,Preexisting Paths
+Project1,Jane Smith,jane.smith@example.org,lab@example.org,smithlab,yes,
+Project2,Alex Jones,alex.jones@example.org,,joneslab,no,/data/previous/Project2

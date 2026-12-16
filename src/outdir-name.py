@@ -16,6 +16,7 @@ FIELDS = {
     "PI Email": "pi_email",
     "Other Email": "other_email",
     "HPC Group Name": "hpc_group_name",
+    "Internal": "internal",
 }
 
 
@@ -59,7 +60,7 @@ def build_mapping(csv_path, output_dir):
             result[project] = {
                 "directory": directory,
                 "metadata": "".join(f"{key}: {json.dumps(value, ensure_ascii=True)}\n" for key, value in values.items()),
-                "merge": (row.get("merge") or "").strip(),
+                "merge": (row.get("Preexisting Paths") or "").strip(),
             }
     if not result:
         raise ValueError("Project metadata CSV contains no projects")

@@ -82,8 +82,8 @@ def helpMessage() {
                           each holding per-lane FASTQs (no lane<N> level)
     Also required:
       --proj_info         CSV with Project Name, PI Name, PI Email, Other Email,
-                          and HPC Group Name columns; optional merge column
-                          contains colon-separated existing FASTQ directories
+              HPC Group Name and Internal columns; optional Preexisting Paths
+              column contains colon-separated existing FASTQ directories
     Optional:
       --samplesheet       Path to a SampleSheet.csv (default: none, --bcl_dir only)
       --lanes             Comma-separated lane numbers, e.g. "1,2,3,4",

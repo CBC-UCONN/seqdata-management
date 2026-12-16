@@ -62,6 +62,7 @@ class OutputDirectoryTests(unittest.TestCase):
         (self.output / "2026-11-24_99_other").mkdir()
         mapping = outdir_name.build_mapping(self.csv_path, self.output)
         self.assertEqual(mapping["Project A"]["directory"], "2026-11-25_01_doe")
+        self.assertEqual(mapping["Project A"]["merge"], "")
 
     def test_sequence_continues_after_ninety_nine(self):
         self.write_csv([{"Project Name": "Project A", "PI Name": "Jane Doe"}])
@@ -90,16 +91,16 @@ class OutputDirectoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing CSV columns"):
             outdir_name.build_mapping(self.csv_path, self.output)
 
-    def test_optional_merge_paths(self):
-        row = {"Project Name": "Project A", "PI Name": "Jane Doe", "merge": "/data/one:/data/two"}
-        self.write_csv([row], fields=[*outdir_name.FIELDS, "merge"])
+    def test_optional_preexisting_paths(self):
+        row = {"Project Name": "Project A", "PI Name": "Jane Doe", "Preexisting Paths": "/data/one:/data/two"}
+        self.write_csv([row], fields=[*outdir_name.FIELDS, "Preexisting Paths"])
         result = outdir_name.build_mapping(self.csv_path, self.output)["Project A"]
         self.assertEqual(result["merge"], "/data/one:/data/two")
         self.assertNotIn("merge:", result["metadata"])
 
     def test_csv_process_output(self):
-        row = {"Project Name": "Project, A", "PI Name": "Jane Doe", "merge": "/data/one:/data/two"}
-        self.write_csv([row], fields=[*outdir_name.FIELDS, "merge"])
+        row = {"Project Name": "Project, A", "PI Name": "Jane Doe", "Preexisting Paths": "/data/one:/data/two", "Internal": " yes "}
+        self.write_csv([row], fields=[*outdir_name.FIELDS, "Preexisting Paths"])
         result = subprocess.run(
             [sys.executable, str(SCRIPT), str(self.csv_path), str(self.output), "--format", "csv"],
             check=True, capture_output=True, text=True,
@@ -107,9 +108,18 @@ class OutputDirectoryTests(unittest.TestCase):
         rows = list(csv.DictReader(io.StringIO(result.stdout)))
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["project"], "Project, A")
-        self.assertEqual(rows[0]["merge"], row["merge"])
+        self.assertEqual(rows[0]["merge"], row["Preexisting Paths"])
         metadata = base64.b64decode(rows[0]["metadata"]).decode("utf-8")
         self.assertIn('project_name: "Project, A"', metadata)
+        self.assertIn('internal: "yes"', metadata)
+
+    def test_internal_column_is_required(self):
+        self.write_csv(
+            [{"Project Name": "Project A", "PI Name": "Jane Doe"}],
+            fields=[field for field in outdir_name.FIELDS if field != "Internal"],
+        )
+        with self.assertRaisesRegex(ValueError, "Missing CSV columns: Internal"):
+            outdir_name.build_mapping(self.csv_path, self.output)
 
 
 if __name__ == "__main__":
