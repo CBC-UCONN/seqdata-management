@@ -51,6 +51,7 @@ include { SEQUALI; SEQUALI as SEQUALI_FINAL } from '../modules/sequali.nf'
 include { MULTIQC; MULTIQC as MULTIQC_FINAL } from '../modules/multiqc.nf'
 include { PYTHON_VENV } from '../modules/python_venv.nf'
 include { KRAKEN2; KRAKENTOOLS } from '../modules/kraken2.nf'
+include { FQ_LINT } from '../modules/fq_lint.nf'
 
 params.bcl_dir               = null
 params.fastqs_dir            = null  // reuse pre-existing BCL Convert output instead of running bcl-convert
@@ -464,6 +465,16 @@ workflow ILLUMINA_WORKFLOW {
   // TODO: Come up with way to avoid reanalyzing samples that haven't changed
   // Use RENAME_SEQUALI 
   SEQUALI_FINAL(final_pairs_ch)
+
+  // Validate final FASTQs and print one summary once every sample has been linted
+  FQ_LINT(final_pairs_ch.map { project, sample, _reads, fqs -> tuple(project, sample, fqs) })
+  FQ_LINT.out
+    .toSortedList { a, b -> a[0] <=> b[0] ?: a[1] <=> b[1] }
+    .view { results ->
+      "fq lint summary:\n" + results.collect { project, sample, report ->
+        "  ${project}/${sample}: ${report.text.trim() ?: 'OK'}"
+      }.join('\n')
+    }
 
   // Kraken2 reports for the same sample are merged across lanes
   kraken_grouped_ch = KRAKEN2.out
