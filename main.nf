@@ -7,14 +7,21 @@ workflow {
   main:
     def publishedDirectories = java.util.Collections.synchronizedSet(new java.util.TreeSet())
     def processedMarkerDirectory = null
-    if (params.output_manifest_dir && !params.help) {
-      processedMarkerDirectory = file(params.output_manifest_dir).toAbsolutePath().normalize()
-      if (!java.nio.file.Files.isDirectory(processedMarkerDirectory)) {
-        error "Processed-marker directory does not exist: ${processedMarkerDirectory}"
-      }
-    }
     if (params.workflow != 'illumina') {
       error "Unknown workflow: ${params.workflow}. Valid values: illumina"
+    }
+    if (!params.help) {
+      ['kraken2_db', 'globus_tools_bin'].each { name ->
+        if (!params[name]) {
+          error "Missing required parameter: ${name} (set params.${name} in mantis.config)"
+        }
+      }
+      if (params.output_manifest_dir) {
+        processedMarkerDirectory = file(params.output_manifest_dir).toAbsolutePath().normalize()
+        if (!java.nio.file.Files.isDirectory(processedMarkerDirectory)) {
+          error "Processed-marker directory does not exist: ${processedMarkerDirectory}"
+        }
+      }
     }
     ILLUMINA_WORKFLOW()
 

@@ -50,6 +50,7 @@
 include { SEQUALI; SEQUALI as SEQUALI_FINAL } from '../modules/sequali.nf'
 include { MULTIQC; MULTIQC as MULTIQC_FINAL } from '../modules/multiqc.nf'
 include { PYTHON_VENV } from '../modules/python_venv.nf'
+include { KRAKEN2; KRAKENTOOLS } from '../modules/kraken2.nf'
 
 params.bcl_dir               = null
 params.fastqs_dir            = null  // reuse pre-existing BCL Convert output instead of running bcl-convert
@@ -58,6 +59,7 @@ params.proj_info             = null  // CSV with project names, contacts and opt
 params.samplesheet           = null
 params.lanes                 = null  // "<int>[,int]", Infered from bcl_dir/fastqs_dir if null
 params.extra_bclconvert_args = ""     // any extra bcl-convert flags, passed through verbatim
+params.kraken2_db            = null  // Kraken2 database directory; set in mantis.config
 params.help                  = false
 
 def helpMessage() {
@@ -408,6 +410,18 @@ workflow ILLUMINA_WORKFLOW {
         return tuple(project, sample, read, fqs)
     }
 
+  // Run Kraken2 on the per-lane read pairs
+  KRAKEN2(pairs_ch, channel.value(file(params.kraken2_db, checkIfExists: true)))
+
+  // Run multiqc with per lane QC outputs
+  MULTIQC(SEQUALI.out
+    .map { project, _sample, _pair_id, json -> tuple(project, json) }
+    .mix(KRAKEN2.out.map { project, _sample, report -> tuple(project, report) })
+    .groupTuple(by: [0])
+    .join(concatenated_projects_ch)
+    .map { project, json, _concatenated -> tuple(project, json) }
+  )
+
   // Stage singleton files locally for publishing.
   // TODO: Implement different staging of old singletons to avoid renaming when not necessary
   // Can maybe just mix with output of rename_single 
@@ -415,22 +429,15 @@ workflow ILLUMINA_WORKFLOW {
 
   // Concatenate reads spanning multiple lanes or existing inputs.
   CONCATENATE(grouped_ch.multi)
-
   concatenated_projects_ch = CONCATENATE.out
     .map { project, _sample, _read, _fastq -> project }
     .unique()
     .map { project -> tuple(project, true) }
 
-  MULTIQC(SEQUALI.out
-    .map { project, _sample, _pair_id, json -> tuple(project, json) }
-    .groupTuple(by: [0])
-    .join(concatenated_projects_ch)
-    .map { project, json, _concatenated -> tuple(project, json) }
-  )
-
-  // Merge single and concatendated multi fastqs back together 
+  // Merge single and concatendated multi fastq channels back together 
   final_reads_ch = RENAME_SINGLE.out.mix(CONCATENATE.out)
 
+  // Parse project metadata for downstream use
   PROJECT_METADATA(final_reads_ch
     .map { project, _sample, _read, _fastq -> project }
     .unique()
@@ -458,9 +465,27 @@ workflow ILLUMINA_WORKFLOW {
   // Use RENAME_SEQUALI 
   SEQUALI_FINAL(final_pairs_ch)
 
-  // Final MultiQC report over all concatenated sequali outputs
+  // Kraken2 reports for the same sample are merged across lanes
+  kraken_grouped_ch = KRAKEN2.out
+    .groupTuple(by: [0, 1])
+    .branch { _project, _sample, reports ->
+      multi: reports.size() > 1
+      single: true
+    }
+  
+  // Run KrakenTools on multi-lane reports to merge them into a single report per project
+  // TODO: Determine how to rename samples to remove lane-specific identifiers
+  KRAKENTOOLS(kraken_grouped_ch.multi)
+
+  // Combine single and multi reports into a single channel for downstream processing
+  kraken_reports_ch = kraken_grouped_ch.single
+    .map { project, sample, reports -> tuple(project, sample, reports[0]) }
+    .mix(KRAKENTOOLS.out)
+
+  // Final MultiQC report over all concatenated sequali and kraken2 outputs
   MULTIQC_FINAL(SEQUALI_FINAL.out
     .map { project, _sample, _pair_id, json -> tuple(project, json) }
+    .mix(kraken_reports_ch.map { project, _sample, report -> tuple(project, report) })
     .groupTuple(by: [0])
   )
 
