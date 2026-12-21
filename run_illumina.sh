@@ -77,10 +77,17 @@ umask 0027
 module load nextflow/25.10.2-ga3f5am || exit 1
 module load apptainer/1.4.4-gcc-11.4.0-znzbvwm || exit 1
 
+# nextflow run main.nf \
+#     -resume \
+#     -c mantis.config \
+#     -work-dir /seqdata/processing/work \
+#     -output-dir /seqdata/shared \
+#     --output_manifest_dir /seqdata/processing/processed \
+#     "$@"
 nextflow run main.nf \
     -resume \
     -c mantis.config \
     -work-dir /seqdata/processing/work \
-    -output-dir /seqdata/shared \
+    -output-dir /seqdata/processing/processed \
     --output_manifest_dir /seqdata/processing/processed \
     "$@"

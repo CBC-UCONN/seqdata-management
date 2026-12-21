@@ -11,7 +11,7 @@ workflow {
       error "Unknown workflow: ${params.workflow}. Valid values: illumina"
     }
     if (!params.help) {
-      ['kraken2_db', 'globus_tools_bin'].each { name ->
+      ['kraken2_db'].each { name ->
         if (!params[name]) {
           error "Missing required parameter: ${name} (set params.${name} in mantis.config)"
         }
@@ -31,18 +31,6 @@ workflow {
     }
 
     workflow.onComplete = {
-      if (workflow.success && !publishedDirectories.isEmpty()) {
-        def registrationCommand = [
-          'bash',
-          "${projectDir}/src/register_globus_collections.sh",
-          params.globus_tools_bin.toString()
-        ] + publishedDirectories.toList()
-        def registration = new ProcessBuilder(registrationCommand).inheritIO().start()
-        if (registration.waitFor() != 0) {
-          throw new RuntimeException('Globus collection registration failed; completion manifest was not written')
-        }
-      }
-
       if (processedMarkerDirectory && workflow.success && !publishedDirectories.isEmpty()) {
         def markerPaths = publishedDirectories.collect { directory ->
           def projectDirectory = java.nio.file.Paths.get(directory)
@@ -72,7 +60,7 @@ workflow {
     multiqc_report_final = ILLUMINA_WORKFLOW.out.multiqc_report_final
     project_metadata = manifest_metadata
     sequali_reports = ILLUMINA_WORKFLOW.out.sequali_reports
-    pisad_reports = ILLUMINA_WORKFLOW.out.pisad_reports
+    // pisad_reports = ILLUMINA_WORKFLOW.out.pisad_reports
 }
 
 output {
@@ -103,8 +91,8 @@ output {
     path { directory, _json -> "${directory}/qc" }
   }
 
-  pisad_reports {
-    mode 'copy'
-    path { directory, _report -> "${directory}/qc" }
-  }
+  // pisad_reports {
+  //   mode 'copy'
+  //   path { directory, _report -> "${directory}/qc" }
+  // }
 }
